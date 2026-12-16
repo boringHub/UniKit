@@ -2,7 +2,15 @@
 
 本地优先、可通过插件扩展的 Windows 桌面效率工作台，集中提供系统信息、实用工具、快捷命令和可选 AI。界面采用苹果 iOS Liquid Glass 风格的 Windows 适配。
 
-**当前阶段：设计基线 v1.1，尚未创建应用工程。** 本仓库的 SQL、TypeScript 和示例属于设计契约，不代表已运行的产品。下一步从 M0 开始，先完成桌面外壳、最小 Registry、数据库与主题的可运行切片。
+**当前设计基线：v1.2。产品交付目标是可安装、可独立启动的 Windows 桌面应用程序。** 工作区已出现 M0 工程文件，其构建、安装与桌面运行结果仍须按开发计划验证，不能仅凭设计示例或浏览器预览标记功能完成。
+
+## 应用程序形态
+
+用户下载安装包，安装后从开始菜单或桌面快捷方式启动 UniKit，使用独立主窗口、系统托盘和全局快捷键。交付物包括 Windows 应用可执行文件与安装程序，首选 NSIS 安装包。核心功能在本机完成，不依赖自建服务器。
+
+React/TypeScript 用于绘制应用窗口内的界面，构建后随 Tauri 应用一起打包；Rust 是同一桌面应用的本机核心。界面与核心通过 Tauri IPC 通信，不通过自行搭建的 REST/HTTP 后端。文档中的“服务”“前端”分别指进程内业务模块和内嵌界面。
+
+正式版不需要用户安装 Node.js、启动 Vite、输入网址或部署后端，也不常驻监听业务 HTTP 端口。开发配置中的 localhost/devUrl 只用于热更新；发布版从打包资源加载界面。WebView2 是 Windows 界面运行时依赖，安装阶段检测处理。可选 AI 或插件网络能力仅在用户授权使用时向外请求。
 
 ## 开发前阅读
 
@@ -19,7 +27,7 @@
 
 ## 固定技术方向
 
-Rust + Tauri 2 + React + TypeScript + SQLite / rusqlite。Rust 负责权限、持久化与原生能力；React 负责界面与本地工具交互；Tauri 负责桌面窗口和通信适配。运行时 Registry 是统一能力入口。具体依赖版本在 M0 完成兼容验证后锁定并提交 lockfiles。
+Rust + Tauri 2 + React + TypeScript + SQLite / rusqlite。Rust 负责权限、持久化与原生能力；React 负责应用内界面与本地工具交互；Tauri 负责桌面窗口、资源打包和 IPC。运行时 Registry 是统一能力入口。具体依赖版本在 M0 完成兼容验证后锁定并提交 lockfiles。
 
 外部插件的 iframe 方案仍有安全原型门槛。该门槛未通过时，只能交付插件扫描/管理及内置功能的开发预览，不能标记满足完整 v1.0 插件验收。
 
@@ -31,7 +39,7 @@ Rust + Tauri 2 + React + TypeScript + SQLite / rusqlite。Rust 负责权限、�
 python scripts/validate_docs.py
 ```
 
-检查仓库内链接、JSON 示例、代码围栏、PRD 快照 hash，执行文档 DDL 与关键数据库约束。此命令不测试应用、Tauri、WebView2 或 Credential Manager。当前没有应用 dev/build 命令；M0 落地后更新本页。
+检查仓库内链接、JSON 示例、代码围栏、PRD 快照 hash，执行文档 DDL 与关键数据库约束。此命令不测试应用、Tauri、WebView2 或 Credential Manager。工作区 package.json 已声明界面与 Tauri 命令，M0 验证后补齐可复现运行说明；正式开发验收须启动 Tauri 桌面窗口并检查打包应用，单独 pnpm dev 的界面预览不构成应用验收。
 
 ## 版本管理
 
