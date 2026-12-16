@@ -1,0 +1,41 @@
+# Dependencies and build output
+node_modules/
+target/
+dist/
+coverage/
+playwright-report/
+test-results/
+.vite/
+.cache/
+src-tauri/gen/
+
+# Secrets and machine-local configuration
+.env
+.env.*
+!.env.example
+*.key
+*.pfx
+*.p12
+
+# Runtime data; SQL migrations and source plugins remain tracked
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+/runtime/
+/plugin-cache/
+/backups/
+/logs/
+*.log
+
+# Editors / OS / Python
+.idea/
+.vscode/
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+Thumbs.db
+Desktop.ini
