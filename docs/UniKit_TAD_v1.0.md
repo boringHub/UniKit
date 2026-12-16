@@ -166,6 +166,8 @@ jobId 与 ownerWindow、hostEpoch 绑定。job_status 返回阶段、进度、�
 
 ### 5.3 Registry 与执行
 
+M0 仅注册可导航的内置页面壳。主窗口通过 `registry_snapshot` 取得导航，Launcher 使用同一投影搜索页面并提交 `page_activate`。Rust 复核能力 ID 后向主窗口发送 `page:activate`，外观变更通过 `appearance:changed` 定向通知 Launcher。这两个名称使用 Tauri 支持的事件字符。M0 的请求处理器在解码业务 DTO 前检查来源窗口、版本及 8 KiB 接收体大小，两个窗口分别声明命令权限。命令执行计划及通用事件信封由后续阶段接入。
+
 Registry 中每条能力都有稳定 ID、kind、owner、版本、参数 Schema、执行类型和可用状态。Rust 保存一个 revision；一次插件激活或移除在单次写锁内更新全部贡献项，再发布 revision 变化事件。前端先订阅事件再查询快照，按 revision 去重；遇到版本跳变重新拉取。
 
 内置执行类型为 `hostCommand`、`frontendWorker`、`navigate`；插件使用 `pluginCommand` 或插件页面入口。Rust Dispatcher 先解析当前能力状态、校验参数、确认授权，再返回可执行计划或直接执行 Rust handler。Worker 与导航计划带 invocationId，前端执行成功后调用 command_complete（只允许当前 ownerWindow、当前 invocation、一次性且 30 秒内），成功后才更新 recent_items；失败/超时不计为成功使用。插件与 Rust handler 的完成由宿主直接确认，不能让插件自行写使用统计。Registry 不接受插件任意注册 handler 或覆盖内置 ID。

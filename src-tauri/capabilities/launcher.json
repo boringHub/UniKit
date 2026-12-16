@@ -1,0 +1,15 @@
+{
+  "identifier": "launcher",
+  "description": "Local launcher window",
+  "windows": [
+    "launcher"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-registry-snapshot",
+    "allow-settings-get",
+    "allow-launcher-hide",
+    "allow-page-activate"
+  ]
+}

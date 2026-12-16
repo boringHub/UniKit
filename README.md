@@ -2,7 +2,7 @@
 
 本地优先、可通过插件扩展的 Windows 桌面效率工作台，集中提供系统信息、实用工具、快捷命令和可选 AI。界面采用苹果 iOS Liquid Glass 风格的 Windows 适配。
 
-**当前设计基线：v1.2。产品交付目标是可安装、可独立启动的 Windows 桌面应用程序。** 工作区已出现 M0 工程文件，其构建、安装与桌面运行结果仍须按开发计划验证，不能仅凭设计示例或浏览器预览标记功能完成。
+**当前为 M0 工程预览，沿用设计基线 v1.2。** Windows x64 独立程序和 NSIS 安装包已构建，独立启动和 SQLite 首版迁移已验证。安装流程和桌面交互的验收状态见开发计划。
 
 ## 应用程序形态
 
@@ -27,9 +27,32 @@ React/TypeScript 用于绘制应用窗口内的界面，构建后随 Tauri 应�
 
 ## 固定技术方向
 
-Rust + Tauri 2 + React + TypeScript + SQLite / rusqlite。Rust 负责权限、持久化与原生能力；React 负责应用内界面与本地工具交互；Tauri 负责桌面窗口、资源打包和 IPC。运行时 Registry 是统一能力入口。具体依赖版本在 M0 完成兼容验证后锁定并提交 lockfiles。
+Rust + Tauri 2 + React + TypeScript + SQLite / rusqlite。Rust 负责权限、持久化与原生能力。React 负责应用内界面与本地工具交互。Tauri 负责桌面窗口、资源打包和 IPC。页面由 Rust Registry 提供，依赖版本记录在 pnpm-lock.yaml 和 src-tauri/Cargo.lock。
 
 外部插件的 iframe 方案仍有安全原型门槛。该门槛未通过时，只能交付插件扫描/管理及内置功能的开发预览，不能标记满足完整 v1.0 插件验收。
+
+## Windows 本地开发
+
+安装 Node.js 24 LTS、pnpm 11.25.0、rustup、Visual Studio 2022 Build Tools 的 C++ 桌面工作负载、Windows SDK 和 WebView2 Runtime。工程固定 Rust 1.100.1。
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm tauri dev
+```
+
+运行 `pnpm tauri build` 可生成 Windows 可执行文件和 NSIS 安装包。默认输出目录为 `src-tauri/target/release`，安装包位于其 `bundle/nsis` 子目录。
+
+桌面主窗口关闭后可从托盘重新打开。启动器默认尝试注册 Ctrl+Space，遇到占用时可从托盘或工具栏打开，也可在设置页选择备用组合。设置页支持减少透明度和动效，偏好保存在 SQLite。
+
+开发预览的应用标识为 `local.unikit.desktop`。Tauri 解析 `appLocalDataDir`，Windows 上的默认数据库路径为 `%LOCALAPPDATA%\local.unikit.desktop\data\unikit.sqlite3`。迁移遇到未来版本、校验和异常或非预期结构时保留原库，概览页显示数据库不可用，开发终端输出迁移诊断。
+
+工程检查命令见 [开发与验收计划](docs/UniKit_Development_Plan.md#9-每个任务的完成定义)。修改 Rust IPC DTO 后，运行以下命令并提交重新生成的 TypeScript。
+
+```powershell
+$env:UNIKIT_REGENERATE_IPC = '1'
+cargo test --locked --manifest-path src-tauri/Cargo.toml --no-default-features --test export_ipc
+Remove-Item Env:UNIKIT_REGENERATE_IPC
+```
 
 ## 文档校验
 
@@ -39,7 +62,7 @@ Rust + Tauri 2 + React + TypeScript + SQLite / rusqlite。Rust 负责权限、�
 python scripts/validate_docs.py
 ```
 
-检查仓库内链接、JSON 示例、代码围栏、PRD 快照 hash，执行文档 DDL 与关键数据库约束。此命令不测试应用、Tauri、WebView2 或 Credential Manager。工作区 package.json 已声明界面与 Tauri 命令，M0 验证后补齐可复现运行说明；正式开发验收须启动 Tauri 桌面窗口并检查打包应用，单独 pnpm dev 的界面预览不构成应用验收。
+检查仓库内链接、JSON 示例、代码围栏、PRD 快照 hash，执行文档 DDL 与关键数据库约束。应用、WebView2 和系统凭据按对应阶段另行验证。
 
 ## 版本管理
 

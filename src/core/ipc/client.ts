@@ -1,0 +1,50 @@
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
+import type {
+  AppearancePatch, AppearanceSnapshot, ErrorCode, PageActivation, RegistrySnapshot, Reply, Request, ShellStatus,
+} from '../../shared/generated/ipc';
+
+export { isTauri };
+
+export class IpcFailure extends Error {
+  constructor(message: string, readonly code?: ErrorCode, readonly traceId?: string) {
+    super(message);
+  }
+}
+
+async function invokeHost<T, Payload = Record<string, never>>(command: string, payload: Payload): Promise<T> {
+  if (!isTauri()) throw new IpcFailure('请在 UniKit 桌面应用中使用此功能。', 'UNAVAILABLE');
+  const request: Request<Payload> = { apiVersion: 1, requestId: crypto.randomUUID(), payload };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const reply = await Promise.race([
+      invoke<Reply<T>>(command, request),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new IpcFailure('宿主响应超时，请重试。', 'TIMEOUT')), 10_000);
+      }),
+    ]);
+    if (reply.requestId !== request.requestId) throw new IpcFailure('宿主返回了不匹配的请求标识。');
+    if (!reply.ok) throw new IpcFailure(reply.error.message, reply.error.code, reply.error.traceId);
+    return reply.data;
+  } catch (error) {
+    if (error instanceof IpcFailure) throw error;
+    throw new IpcFailure('无法连接 UniKit 宿主，请重试。', 'UNAVAILABLE');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export const host = {
+  registry: () => invokeHost<RegistrySnapshot>('registry_snapshot', {}),
+  getAppearance: () => invokeHost<AppearanceSnapshot>('settings_get', {}),
+  saveAppearance: (payload: AppearancePatch) => invokeHost<AppearanceSnapshot, AppearancePatch>('settings_patch', payload),
+  status: () => invokeHost<ShellStatus>('shell_status', {}),
+  setShortcut: (shortcut: string) => invokeHost<ShellStatus, { shortcut: string }>('shortcut_set', { shortcut }),
+  showLauncher: () => invokeHost<void>('launcher_show', {}),
+  hideLauncher: () => invokeHost<void>('launcher_hide', {}),
+  activatePage: (capabilityId: string) => invokeHost<void, { capabilityId: string }>('page_activate', { capabilityId }),
+  onAppearance: (receive: (value: AppearanceSnapshot) => void) =>
+    getCurrentWebviewWindow().listen<AppearanceSnapshot>('appearance:changed', (event) => receive(event.payload)),
+  onPage: (receive: (value: PageActivation) => void) =>
+    getCurrentWebviewWindow().listen<PageActivation>('page:activate', (event) => receive(event.payload)),
+};
