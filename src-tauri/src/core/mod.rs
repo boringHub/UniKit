@@ -1,5 +1,7 @@
 pub mod ipc;
+pub mod launcher;
 pub mod registry;
+pub mod tools;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

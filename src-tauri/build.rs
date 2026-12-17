@@ -4,12 +4,24 @@ fn main() {
     {
         let manifest = tauri_build::AppManifest::new().commands(&[
             "registry_snapshot",
+            "computer_overview",
+            "performance_sample",
+            "performance_analysis",
+            "overview_cards_get",
+            "overview_cards_save",
             "settings_get",
             "settings_patch",
             "shell_status",
-            "launcher_show",
             "launcher_hide",
+            "launcher_get",
+            "launcher_change",
+            "launcher_preview_opacity",
+            "card_action",
             "page_activate",
+            "tool_window_info",
+            "tool_window_pin",
+            "tool_appearance_get",
+            "tool_appearance_save",
             "shortcut_set",
         ]);
         tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))

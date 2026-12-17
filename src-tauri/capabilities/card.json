@@ -1,0 +1,14 @@
+{
+  "identifier": "card",
+  "description": "Local launcher desktop card",
+  "windows": ["card"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-settings-get",
+    "allow-registry-snapshot",
+    "allow-launcher-get",
+    "allow-card-action",
+    "allow-page-activate"
+  ]
+}

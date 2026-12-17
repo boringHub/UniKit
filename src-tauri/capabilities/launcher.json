@@ -7,9 +7,12 @@
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
+    "allow-card-action",
     "allow-registry-snapshot",
     "allow-settings-get",
     "allow-launcher-hide",
+    "allow-launcher-get",
+    "allow-launcher-change",
     "allow-page-activate"
   ]
 }

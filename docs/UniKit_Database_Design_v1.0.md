@@ -100,7 +100,22 @@ CREATE TABLE module_registry (
 ) STRICT;
 ```
 
-settings 仅接受 Rust 白名单 key：`appearance`（风格固定为 liquid-glass，含减少效果偏好）、`launcher.shortcut`、`collection.policy`、`retention.policy`、`window.main` 等。禁止放 API Key、插件任意配置和动态日志；不存在时从内置默认值解析，首次用户修改才写入。module_registry 仅保存内置模块状态，插件模块状态由 plugin_registry 负责，避免双重启停真相；Core Data 等关键模块不允许禁用。
+settings 仅接受 Rust 白名单 key：`appearance`（全局外观与减少效果偏好）、`launcher.shortcut`、`dashboard.cards`（内置卡片布局与采样间隔）、`collection.policy`、`retention.policy`、`window.main` 等。禁止放 API Key、插件任意配置和动态日志；不存在时从内置默认值解析，首次用户修改才写入。module_registry 仅保存内置模块状态，插件模块状态由 plugin_registry 负责，避免双重启停真相；Core Data 等关键模块不允许禁用。
+
+`appearance` 保留布尔值 `reduceTransparency` 和 `reduceMotion`，新增 `style` 对象。旧值缺少该对象时只补默认风格，不重置减少效果开关和 revision。预设名不入库，恢复默认只替换 `style`。Rust 校验枚举和数值范围，拒绝非法值及过期修订，无需变更表结构。
+
+| style 字段 | 可用值 | 默认值 |
+| --- | --- | --- |
+| theme / accent | system、light、dark / blue、jade、violet、rose、amber、slate | system / blue |
+| material / opacity | liquid、frosted、plain / 整数 10–100（%） | liquid / 95 |
+| windowRadius / cardRadius | 整数 0–40 / 0–32（px） | 24 / 18 |
+| buttons / shadow | small、rounded、capsule / none、soft、standard、deep | capsule / soft |
+| density / textSize | compact、comfortable、spacious / small、normal、large、extraLarge | comfortable / normal |
+| gentleMotion | 布尔值，false 表示标准动效，reduceMotion 优先 | true |
+
+`dashboard.cards` 使用现有 `settings` 表与 revision CAS，不新增迁移。Schema 1 的 `value_json` 为 `{items, intervalSeconds}`。`items` 按展示顺序包含 `cpu`、`memory`、`storage`、`network`、`gpu`、`device` 各一次；每项为 `{id, size, visible}`，尺寸为 `small/medium/large`，允许全部隐藏。新用户默认全部可见，显卡与设备为中尺寸，其余为小尺寸；间隔可选 1、2、5、10、30 秒，默认 5 秒。
+
+兼容旧版五个布尔字段的 `value_json`：读取时保留原显隐，新增的 `gpu` 隐藏，采用默认顺序、尺寸与间隔。只在用户保存时写入新结构；旧版应用不支持读取新结构。窗口宽度适配、临时暂停状态和趋势数据不写入此项。
 
 ### 4.2 插件、权限与命名空间
 
@@ -211,6 +226,15 @@ CREATE TABLE favorites (
 ```
 
 仅成功打开页面/执行命令后更新最近使用，不保存搜索词、命令参数、工具输入或 AI 文本。默认最多保留 200 项、90 天；收藏不自动清除，失效能力显示说明。收藏重排按与 Dashboard 类似的批量替换事务处理。
+
+Schema 2 使用 `0002_dashboard_launcher.sql`，包含 4.3、4.4 的表和索引；现有概览仍用 `dashboard.cards`。升级前用 Backup API 在数据库目录生成独立的 `unikit.v1-<UUID>.bak`，验证结构、迁移账本和 quick_check。收藏移动传源和目标 ID，事务内读取最新顺序，保留 created_at；最近使用在写入及读取时清理超限项。删除单条或清空历史不影响收藏。
+
+启动器另有两个 settings 白名单项：`launcher.preferences` 按 revision 保存默认区域、排序、显示数量（5/10/20/50）、卡片显隐与置顶、`followGlobal` 及本地明暗、强调色、材质和不透明度。独立外观的字段范围同 `tools.appearance`。`cardAppearance` 为 null 或旧值缺失时与启动器一致，否则使用独立的 `ToolAppearance` 对象。旧值缺少 `material` 时使用 liquid，保留原不透明度和 revision。滑条预览不写库。`launcher.position` 单独存卡片物理像素位置 left/top，移动停止后写入，不与偏好修订冲突。显示数量不改变 200 项存储上限。
+
+工具弹窗复用 `settings`，不新增表或迁移，不保存输入、结果或窗口位置：
+
+- `tools.appearance`：所有工具共用，独立于 `launcher.preferences`。`theme` 为 app / light / dark，app 仅继承全局明暗；`accent`、`material`、`opacity` 范围同全局。默认 app、blue、liquid、95。启动器及工具新偏好的 `followGlobal` 默认 true，已有记录缺少该字段时按 false 保留旧样式；切换跟随不删除本地配色。仅主窗口可按 revision 保存，冲突时拒绝覆盖；预览不写库。
+- `tools.window.<capabilityId>`：Rust 从已注册的内置工具确定 ID，例如 `tools.window.builtin.toolbox.json`。`width` 为 400–16384、`height` 为 340–16384，均为整数逻辑像素；`pinned` 为布尔值。默认 840×600、不置顶。DB Worker 串行读取最新值，分别更新普通窗口尺寸或置顶状态并递增 revision，避免互相覆盖。
 
 ### 4.5 AI Provider、模型和对话
 

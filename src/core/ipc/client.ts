@@ -1,10 +1,21 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import type {
-  AppearancePatch, AppearanceSnapshot, ErrorCode, PageActivation, RegistrySnapshot, Reply, Request, ShellStatus,
+  AppearancePatch, AppearanceSnapshot, ComputerOverview, ErrorCode, OverviewCardPatch, OverviewCardSettings,
+  Capability, CardAction, LauncherChange, LauncherSnapshot, ToolAppearanceSnapshot,
+  PageActivation, PerformanceSample, RegistrySnapshot, Reply, Request, SampleOptions, ShellStatus,
 } from '../../shared/generated/ipc';
 
 export { isTauri };
+
+export const windowChrome = {
+  isMaximized: () => getCurrentWindow().isMaximized(),
+  onResize: (refresh: () => void) => getCurrentWindow().onResized(refresh),
+  minimize: () => getCurrentWindow().minimize(),
+  toggleMaximize: () => getCurrentWindow().toggleMaximize(),
+  close: () => getCurrentWindow().close(),
+};
 
 export class IpcFailure extends Error {
   constructor(message: string, readonly code?: ErrorCode, readonly traceId?: string) {
@@ -36,12 +47,29 @@ async function invokeHost<T, Payload = Record<string, never>>(command: string, p
 
 export const host = {
   registry: () => invokeHost<RegistrySnapshot>('registry_snapshot', {}),
+  computerOverview: () => invokeHost<ComputerOverview>('computer_overview', {}),
+  performanceSample: (options: SampleOptions) => invokeHost<PerformanceSample | null, SampleOptions>('performance_sample', options),
+  performanceAnalysis: () => invokeHost<PerformanceSample | null>('performance_analysis', {}),
+  overviewCards: () => invokeHost<OverviewCardSettings>('overview_cards_get', {}),
+  saveOverviewCards: (payload: OverviewCardPatch) => invokeHost<OverviewCardSettings, OverviewCardPatch>('overview_cards_save', payload),
   getAppearance: () => invokeHost<AppearanceSnapshot>('settings_get', {}),
   saveAppearance: (payload: AppearancePatch) => invokeHost<AppearanceSnapshot, AppearancePatch>('settings_patch', payload),
+  toolInfo: () => invokeHost<[Capability, boolean]>('tool_window_info', {}),
+  pinTool: (pinned: boolean) => invokeHost<void, boolean>('tool_window_pin', pinned),
+  toolAppearance: () => invokeHost<ToolAppearanceSnapshot>('tool_appearance_get', {}),
+  saveToolAppearance: (payload: ToolAppearanceSnapshot) => invokeHost<ToolAppearanceSnapshot, ToolAppearanceSnapshot>('tool_appearance_save', payload),
+  onToolAppearance: (receive: (value: ToolAppearanceSnapshot) => void) =>
+    getCurrentWebviewWindow().listen<ToolAppearanceSnapshot>('tools:appearance', (event) => receive(event.payload)),
   status: () => invokeHost<ShellStatus>('shell_status', {}),
   setShortcut: (shortcut: string) => invokeHost<ShellStatus, { shortcut: string }>('shortcut_set', { shortcut }),
-  showLauncher: () => invokeHost<void>('launcher_show', {}),
   hideLauncher: () => invokeHost<void>('launcher_hide', {}),
+  launcher: () => invokeHost<LauncherSnapshot>('launcher_get', {}),
+  changeLauncher: (change: LauncherChange) => invokeHost<void, LauncherChange>('launcher_change', change),
+  previewOpacity: (value: number | null) => invokeHost<void, number | null>('launcher_preview_opacity', value),
+  onOpacityPreview: (receive: (value: number | null) => void) =>
+    getCurrentWebviewWindow().listen<number | null>('launcher:preview-opacity', (event) => receive(event.payload)),
+  cardAction: (action: CardAction) => invokeHost<void, CardAction>('card_action', action),
+  onLauncher: (refresh: () => void) => getCurrentWebviewWindow().listen('launcher:changed', refresh),
   activatePage: (capabilityId: string) => invokeHost<void, { capabilityId: string }>('page_activate', { capabilityId }),
   onAppearance: (receive: (value: AppearanceSnapshot) => void) =>
     getCurrentWebviewWindow().listen<AppearanceSnapshot>('appearance:changed', (event) => receive(event.payload)),

@@ -7,11 +7,27 @@
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-is-maximized",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
     "allow-registry-snapshot",
+    "allow-computer-overview",
+    "allow-performance-sample",
+    "allow-performance-analysis",
+    "allow-overview-cards-get",
+    "allow-overview-cards-save",
     "allow-settings-get",
     "allow-settings-patch",
+    "allow-page-activate",
+    "allow-tool-appearance-get",
+    "allow-tool-appearance-save",
     "allow-shell-status",
-    "allow-launcher-show",
+    "allow-launcher-get",
+    "allow-launcher-change",
+    "allow-launcher-preview-opacity",
     "allow-shortcut-set"
   ]
 }

@@ -1,17 +1,53 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
-import type { ComponentProps, ReactNode } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { createContext, useEffect, useState } from 'react';
+import type { ComponentProps, CSSProperties, ReactNode } from 'react';
 import { host, isTauri } from '../ipc/client';
-import type { AppearanceSnapshot } from '../../shared/generated/ipc';
+import type { AppearanceSnapshot, AppStyle, ToolAppearance } from '../../shared/generated/ipc';
+import { useLauncher } from '../launcher';
+import { defaultStyle, resolveAppearance } from './appearance';
 
 export const appearanceKey = ['appearance'] as const;
+export const PreviewStyle = createContext<(draft?: AppStyle) => void>(() => undefined);
 
 export function useAppearance() {
   return useQuery({ queryKey: appearanceKey, queryFn: host.getAppearance, enabled: isTauri() });
 }
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
+export function useSaveAppearance() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: host.saveAppearance,
+    onSuccess: (next) => client.setQueryData(appearanceKey, next),
+    onError: () => client.invalidateQueries({ queryKey: appearanceKey }),
+  });
+}
+
+export function floatingAppearance(preferences: Pick<AppStyle, 'theme' | 'accent' | 'material' | 'opacity'>, preview?: number | null) {
+  return {
+    'data-scheme': preferences.theme,
+    'data-accent': preferences.accent,
+    'data-material': preferences.material,
+    style: { '--card-opacity': (preview ?? preferences.opacity) / 100 } as CSSProperties,
+  };
+}
+
+export function LauncherTheme({ children, card }: { children: ReactNode; card: boolean }) {
+  const { state } = useLauncher();
+  const [preview, setPreview] = useState<number | null>(null);
+  useEffect(() => {
+    if (!isTauri()) return;
+    const listener = host.onOpacityPreview(setPreview);
+    return () => { void listener.then((unlisten) => unlisten()).catch(() => undefined); };
+  }, []);
+  const independent = card ? state?.preferences.cardAppearance : null;
+  return <ThemeProvider local={independent ?? state?.preferences} opacity={independent ? null : preview}>{children}</ThemeProvider>;
+}
+
+type ThemeProps = { children: ReactNode; local?: ToolAppearance; opacity?: number | null };
+
+export function ThemeProvider({ children, local, opacity }: ThemeProps) {
   const { data } = useAppearance();
+  const [draft, setDraft] = useState<AppStyle>();
   const client = useQueryClient();
   useEffect(() => {
     if (!isTauri()) return;
@@ -21,8 +57,20 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => { void listener.then((unlisten) => unlisten()).catch(() => undefined); };
   }, [client]);
 
-  return <div className="theme" data-solid={data?.value.reduceTransparency || undefined}
-    data-static={data?.value.reduceMotion || undefined}>{children}</div>;
+  const style = draft ?? data?.value.style ?? defaultStyle;
+  const linked = !local || local.followGlobal;
+  const surface = floatingAppearance(resolveAppearance(style, local), opacity);
+  const variables = {
+    ...surface.style,
+    '--window-radius': linked ? `${style.windowRadius}px` : undefined,
+    '--card-radius': linked ? `${style.cardRadius}px` : undefined,
+  } as CSSProperties;
+  return <PreviewStyle.Provider value={setDraft}>
+    <div className="theme" {...surface} style={variables} data-buttons={linked ? style.buttons : undefined}
+      data-shadow={linked ? style.shadow : undefined} data-density={style.density} data-size={style.textSize}
+      data-motion={style.gentleMotion ? 'gentle' : 'standard'} data-solid={data?.value.reduceTransparency || undefined}
+      data-static={data?.value.reduceMotion || undefined}>{children}</div>
+  </PreviewStyle.Provider>;
 }
 
 export function GlassSurface({ className = '', ...props }: ComponentProps<'div'>) {

@@ -14,24 +14,104 @@ export type IpcError = { code: ErrorCode, message: string, retryable: boolean, t
 
 export type Empty = Record<string, never>;
 
-export type Appearance = { reduceTransparency: boolean, reduceMotion: boolean, };
+export type ColorMode = "system" | "light" | "dark";
+
+export type ButtonShape = "small" | "rounded" | "capsule";
+
+export type ShadowLevel = "none" | "soft" | "standard" | "deep";
+
+export type Density = "compact" | "comfortable" | "spacious";
+
+export type TextSize = "small" | "normal" | "large" | "extraLarge";
+
+export type AppStyle = { theme: ColorMode, accent: LauncherAccent, material: LauncherMaterial, opacity: number, windowRadius: number, cardRadius: number, buttons: ButtonShape, shadow: ShadowLevel, density: Density, textSize: TextSize, gentleMotion: boolean, };
+
+export type Appearance = { style: AppStyle, reduceTransparency: boolean, reduceMotion: boolean, };
 
 export type AppearanceSnapshot = { value: Appearance, revision: number, };
 
 export type AppearancePatch = { value: Appearance, expectedRevision: number, };
 
+export type CardId = "cpu" | "memory" | "storage" | "network" | "gpu" | "device";
+
+export type CardSize = "small" | "medium" | "large";
+
+export type CardLayout = { id: CardId, size: CardSize, visible: boolean, };
+
+export type OverviewCards = { items: CardLayout[], intervalSeconds: number, };
+
+export type OverviewCardSettings = { value: OverviewCards, defaults: OverviewCards, revision: number, };
+
+export type OverviewCardPatch = { value: OverviewCards, expectedRevision: number, };
+
 export type PageTarget = { capabilityId: string, };
 
 export type ShortcutPatch = { shortcut: string, };
 
+export type LauncherTheme = "app" | "light" | "dark";
+
+export type LauncherAccent = "blue" | "jade" | "violet" | "rose" | "amber" | "slate";
+
+export type LauncherMaterial = "liquid" | "frosted" | "plain";
+
+export type ToolAppearance = { followGlobal: boolean, theme: LauncherTheme, accent: LauncherAccent, material: LauncherMaterial, opacity: number, };
+
+export type ToolAppearanceSnapshot = { value: ToolAppearance, revision: number, };
+
+export type LauncherSection = "all" | "favorites" | "recent";
+
+export type LauncherSort = "smart" | "frequent" | "recent";
+
+export type LauncherPreferences = { followGlobal: boolean, cardAppearance: ToolAppearance | null, theme: LauncherTheme, accent: LauncherAccent, material: LauncherMaterial, section: LauncherSection, sort: LauncherSort, recentLimit: number, cardVisible: boolean, alwaysOnTop: boolean, opacity: number, };
+
+export type LauncherChange = { "action": "favorite", id: string, saved: boolean, } | { "action": "move", id: string, target: string, } | { "action": "record", id: string, } | { "action": "forget", id: string, } | { "action": "clear" } | { "action": "configure", value: LauncherPreferences, revision: number, };
+
+export type CardAction = "open" | "expand" | "collapse" | { "move": { horizontal: number, vertical: number, } };
+
+export type RecentItem = { id: string, count: number, lastUsedAt: number, };
+
+export type LauncherSnapshot = { preferences: LauncherPreferences, revision: number, favorites: Array<string>, recent: Array<RecentItem>, };
+
 export type ShellStatus = { schemaVersion: number, requestedShortcut: string, activeShortcut: string | null, shortcutError: string | null, };
+
+export type Capacity = { totalBytes: number, availableBytes: number, };
+
+export type ProcessorInfo = { model: string | null, logicalProcessors: number, physicalCores: number | null, };
+
+export type DriveInfo = { mountPoint: string, kind: string | null, capacity: Capacity, };
+
+export type ComputerOverview = { deviceName: string | null, osVersion: string | null, processor: ProcessorInfo | null, drives: Array<DriveInfo>, uptimeSeconds: number, sampledAt: number, };
+
+export type MetricState = "ready" | "warming" | "unavailable";
+
+export type DiskRate = { readBytesPerSecond: number, writeBytesPerSecond: number, busyPercent: number | null, };
+
+export type TrafficRate = { receiveBytesPerSecond: number, sendBytesPerSecond: number, };
+
+export type AdapterReading = { id: string, name: string, rate: TrafficRate | null, included: boolean, linkMbps: number | null, };
+
+export type GpuReading = { name: string, load: number | null, dedicatedMib: number, usedMib: number | null, sharedMib: number | null, };
+
+export type MemoryDetails = { cachedMib: number, committedMib: number, commitLimitMib: number, };
+
+export type SampleOptions = { intervalSeconds: number, gpu: boolean, };
+
+export type PerformancePoint = { ageMs: number, cpuPercent: number | null, gpuPercent: number | null, memoryPercent: number | null, disk: DiskRate | null, traffic: TrafficRate | null, };
+
+export type PerformanceSample = { sampledAt: number, cpuState: MetricState, frequencyMhz: number | null, gpuState: MetricState, gpus: Array<GpuReading>, memoryDetails: MemoryDetails | null, logicalProcessorUsage: Array<number | null>, memory: Capacity | null, diskState: MetricState, adapters: Array<AdapterReading> | null, history: Array<PerformancePoint>, };
 
 export type PageActivation = { route: string, };
 
-export type CapabilityKind = "page";
+export type CapabilityKind = "page" | "tool";
 
 export type Execution = "navigate";
 
-export type Capability = { id: string, kind: CapabilityKind, owner: string, version: number, execution: Execution, available: boolean, route: string, title: string, description: string, };
+export type NavigationGroupId = "tools" | "extensions" | "app";
 
-export type RegistrySnapshot = { hostEpoch: string, revision: number, entries: Array<Capability>, };
+export type NavigationGroup = { id: NavigationGroupId, title: string, };
+
+export type ToolCategory = "text" | "data" | "time";
+
+export type Capability = { id: string, kind: CapabilityKind, owner: string, version: number, execution: Execution, available: boolean, route: string, title: string, description: string, keywords: string, navigationGroup: NavigationGroupId | null, toolCategory: ToolCategory | null, };
+
+export type RegistrySnapshot = { hostEpoch: string, revision: number, navigationGroups: Array<NavigationGroup>, entries: Array<Capability>, };

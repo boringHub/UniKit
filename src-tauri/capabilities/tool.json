@@ -1,0 +1,19 @@
+{
+  "identifier": "tool",
+  "description": "Built-in tool windows: local editor, appearance and own window controls",
+  "windows": ["tool-*"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-is-maximized",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "allow-settings-get",
+    "allow-tool-appearance-get",
+    "allow-tool-window-info",
+    "allow-tool-window-pin"
+  ]
+}
