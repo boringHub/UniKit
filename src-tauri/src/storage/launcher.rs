@@ -15,6 +15,19 @@ pub(super) fn preferences(db: &Connection) -> Result<(LauncherPreferences, u32)>
     Ok(saved)
 }
 
+pub(super) fn follow_global(db: &Connection) -> Result<()> {
+    let (mut value, revision) = preferences(db)?;
+    let previous = value;
+    value.follow_global = true;
+    if let Some(card) = &mut value.card_appearance {
+        card.follow_global = true;
+    }
+    if value != previous {
+        save_setting(db, PREFERENCES, &value, revision)?;
+    }
+    Ok(())
+}
+
 pub(super) fn save_position(db: &Connection, position: CardPosition) -> Result<()> {
     let key = "launcher.position";
     let revision = read_setting::<CardPosition>(db, key)?.map_or(0, |(_, revision)| revision);

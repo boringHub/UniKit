@@ -7,6 +7,7 @@ import { useLauncher } from '../launcher';
 import { defaultStyle, resolveAppearance } from './appearance';
 
 export const appearanceKey = ['appearance'] as const;
+export const toolAppearanceKey = ['tools', 'appearance'] as const;
 export const PreviewStyle = createContext<(draft?: AppStyle) => void>(() => undefined);
 
 export function useAppearance() {
@@ -17,7 +18,10 @@ export function useSaveAppearance() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: host.saveAppearance,
-    onSuccess: (next) => client.setQueryData(appearanceKey, next),
+    onSuccess: (next, patch) => {
+      client.setQueryData(appearanceKey, next);
+      if (patch.applyToAll) void client.invalidateQueries({ queryKey: toolAppearanceKey, refetchType: 'all' });
+    },
     onError: () => client.invalidateQueries({ queryKey: appearanceKey }),
   });
 }

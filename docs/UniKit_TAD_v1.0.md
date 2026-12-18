@@ -162,7 +162,7 @@ type Event<T> = {
 | ai_provider_save | 非敏感配置与可选 write-only secret → providerId | main |
 | ai_send | conversationId、clientRequestId、text、Channel → jobId | main |
 | job_cancel/status | jobId → state | 发起任务的窗口；main 可管理自身任务 |
-| settings_get / settings_patch | 返回 `{ revision, value: { style: AppStyle, reduceTransparency, reduceMotion } }`；写入携带 expectedRevision 和完整 value → 新快照 | 可读 main、launcher、card、tool-*；仅 main 写 |
+| settings_get / settings_patch | 返回 `{ revision, value: { style: AppStyle, reduceTransparency, reduceMotion } }`；写入携带 expectedRevision、完整 value 和 applyToAll（缺省 false）→ 新快照 | 可读 main、launcher、card、tool-*；仅 main 写 |
 | backup_create/restore | 用户选定路径的宿主句柄 → jobId | main |
 
 以上为逻辑接口，最终 Rust 命令可按 DTO 拆分，但语义、权限和错误码不得变化。插件 iframe 无命令权限；sessionToken 只留在宿主父页面闭包中，不能发给插件。原生处理器从 IPC 调用上下文取得窗口身份，不接受载荷中的 windowLabel 作为依据。
@@ -184,6 +184,8 @@ jobId 与 ownerWindow、hostEpoch 绑定。job_status 返回阶段、进度、�
 M0 注册可导航的内置页面壳。Rust Registry 通过 `registry_snapshot` 给出有序的 `navigationGroups` 和页面条目上的 `navigationGroup`，React 按此投影为树状导航，Launcher 使用同一组页面条目搜索并提交 `page_activate`。Rust 复核能力 ID 后向主窗口发送 `page:activate`。请求处理器在解码业务 DTO 前检查来源窗口、版本及 8 KiB 接收体大小，各窗口分别声明命令权限。命令执行计划及通用事件信封由后续阶段接入。
 
 全局外观沿用 `settings_get` 与 `settings_patch`。Rust 校验 `AppStyle` 枚举和数值范围，按修订号保存；成功后用 `appearance:changed` 向 launcher、card 和已打开的工具窗口发送快照。主窗口用命令返回值更新缓存，其他窗口订阅后重新取快照、忽略旧修订通知。保存失败时清除临时预览、提示错误并重新读取偏好。字段和旧值兼容规则见数据库设计的 `appearance` 说明。
+
+仅点击主题预设（含重选）传 `applyToAll: true`，在同一事务内恢复各窗口跟随。提交后额外用 `launcher:changed` 通知 main、launcher、card 重新读取偏好，向已打开的工具发送 `tools:appearance` 快照，刷新主窗口的工具外观缓存，不重建窗口或编辑器。全局和独立外观共用 10%、25%、50%、75%、100% 五档不透明度按钮及 1% 步长滑条，只有精确匹配时高亮对应档位。点选不透明度不修改跟随关系。
 
 M2 内置工具以 `kind: tool`、`execution: navigate`、`toolCategory` 注册在同一快照，投影为工具箱卡片和 Launcher 结果，不进入侧栏树。工具箱、Launcher 和桌面卡片只提交能力 ID。Rust 校验后串行检查并创建窗口，已有窗口则还原并聚焦，不唤起主窗口或切换其页面。新窗口加载本地 `index.html?window=tool`，不挂载主窗口路由或启动器数据源。每个窗口只在内存保存自身输入、操作与结果；各次运行使用同源打包的独立 Worker，任务完成、取消、超时或失败时销毁 Worker。工具内容不经 IPC，不加入最近使用记录。
 

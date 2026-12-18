@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { floatingAppearance, useAppearance } from '../core/theme/theme';
 import { accents, defaultStyle, materials, resolveAppearance } from '../core/theme/appearance';
 import type { ToolAppearance } from '../shared/generated/ipc';
+import { OpacityControl } from './opacity-control';
 
 const themes = [['app', '跟随应用'], ['light', '浅色'], ['dark', '深色']] as const;
-const presets = [10, 25, 50, 75, 100];
 
 type AppearanceProps = {
   preferences: ToolAppearance;
@@ -20,28 +20,21 @@ export function FloatingSettings({ preferences, pending, update, previewOpacity,
   const sliderId = tool ? 'tool-opacity' : card ? 'card-opacity' : 'launcher-opacity';
   const { data } = useAppearance();
   const [draft, setDraft] = useState<number>();
-  const editing = useRef(false);
   const opacity = draft ?? preferences.opacity;
   const resolved = resolveAppearance(data?.value.style ?? defaultStyle, preferences);
 
   useEffect(() => () => previewOpacity?.(null), [previewOpacity]);
 
   function reset() {
-    editing.current = false;
     setDraft(undefined);
     previewOpacity?.(null);
   }
 
   function commit(value: number) {
-    editing.current = false;
     if (pending) return;
     if (value === preferences.opacity) { reset(); return; }
     setDraft(value);
     update({ opacity: value }, reset);
-  }
-
-  function finish() {
-    if (editing.current) commit(opacity);
   }
 
   return <>
@@ -62,31 +55,8 @@ export function FloatingSettings({ preferences, pending, update, previewOpacity,
             onClick={() => update({ material })}>{label}</button>)}
         </div></div>
       </fieldset>
-      <div className="opacity-control">
-        <div className="opacity-label">
-          <label htmlFor={sliderId}>背景与卡片不透明度</label>
-          <output htmlFor={sliderId}>{opacity}%</output>
-        </div>
-        <div className="opacity-track">
-          <input type="range" id={sliderId} min={10} max={100} step={1} value={opacity} aria-valuetext={`${opacity}%`}
-            aria-disabled={pending} onPointerDown={() => { editing.current = true; }}
-            onKeyDown={(event) => {
-              if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(event.key)) editing.current = true;
-            }}
-            onChange={(event) => {
-              if (pending) return;
-              const value = event.currentTarget.valueAsNumber;
-              if (!editing.current) { commit(value); return; }
-              setDraft(value);
-              previewOpacity?.(value);
-            }}
-            onPointerUp={finish} onPointerCancel={reset} onKeyUp={finish} onBlur={finish} />
-          <div className="opacity-presets" role="group" aria-label="不透明度预设">
-            {presets.map((value) => <button key={value} type="button" disabled={pending} aria-pressed={value === opacity}
-              style={{ left: `${(value - 10) / 90 * 100}%` }} onClick={() => commit(value)}>{value}%</button>)}
-          </div>
-        </div>
-      </div>
+      <OpacityControl id={sliderId} value={opacity} pending={pending} commit={commit} reset={reset}
+        preview={(value) => { setDraft(value); previewOpacity?.(value); }} />
     </>}
     <div className="launcher-preview" aria-hidden="true" data-independent={!preferences.followGlobal || undefined}
       {...floatingAppearance(resolved, preferences.followGlobal ? null : draft)}>

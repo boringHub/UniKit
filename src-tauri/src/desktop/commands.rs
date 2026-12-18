@@ -263,16 +263,24 @@ pub async fn settings_patch(
     let result = match &host.db {
         _ if !request.payload.value.style.valid() => Err(invalid()),
         Some(db) => db
-            .save_appearance(request.payload.value, request.payload.expected_revision)
+            .save_appearance(request.payload)
             .await
             .map_err(storage_error),
         None => Err(storage_unavailable()),
     };
-    if let Ok(snapshot) = &result {
-        let _ = window.emit_to("launcher", "appearance:changed", snapshot);
-        let _ = window.emit_to("card", "appearance:changed", snapshot);
-        notify_tools(&window, "appearance:changed", snapshot);
-    }
+    let result = result.map(|update| {
+        let snapshot = update.appearance;
+        let _ = window.emit_to("launcher", "appearance:changed", &snapshot);
+        let _ = window.emit_to("card", "appearance:changed", &snapshot);
+        notify_tools(&window, "appearance:changed", &snapshot);
+        if let Some(tools) = update.tools {
+            notify_tools(&window, "tools:appearance", tools);
+            for label in WINDOWS {
+                let _ = window.emit_to(*label, "launcher:changed", ());
+            }
+        }
+        snapshot
+    });
     Ok(Reply::from_result(request.request_id, result))
 }
 

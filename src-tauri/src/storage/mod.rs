@@ -3,7 +3,10 @@ mod migration;
 mod tools;
 
 use crate::core::{
-    ipc::{Appearance, AppearanceSnapshot, CardId, OverviewCardSettings, OverviewCards},
+    ipc::{
+        Appearance, AppearancePatch, AppearanceSnapshot, CardId, OverviewCardSettings,
+        OverviewCards,
+    },
     launcher::{CardPosition, LauncherChange, LauncherPreferences, LauncherSnapshot},
     now_ms,
     tools::{ToolAppearanceSnapshot, ToolWindowState},
@@ -62,9 +65,14 @@ impl std::error::Error for StorageError {}
 type Result<T> = std::result::Result<T, StorageError>;
 type Response<T> = oneshot::Sender<Result<T>>;
 
+pub struct AppearanceUpdate {
+    pub appearance: AppearanceSnapshot,
+    pub tools: Option<ToolAppearanceSnapshot>,
+}
+
 enum Job {
     Appearance(Response<AppearanceSnapshot>),
-    SaveAppearance(Appearance, u32, Response<AppearanceSnapshot>),
+    SaveAppearance(AppearancePatch, Response<AppearanceUpdate>),
     OverviewCards(Response<OverviewCardSettings>),
     SaveOverviewCards(OverviewCards, u32, Response<OverviewCardSettings>),
     SaveShortcut(String, Response<()>),
@@ -138,8 +146,8 @@ impl Database {
                         Job::Appearance(reply) => {
                             let _ = reply.send(appearance(&db));
                         }
-                        Job::SaveAppearance(value, expected, reply) => {
-                            let _ = reply.send(save_appearance(&db, value, expected));
+                        Job::SaveAppearance(patch, reply) => {
+                            let _ = reply.send(apply_appearance(&mut db, patch));
                         }
                         Job::OverviewCards(reply) => {
                             let _ = reply.send(overview_cards(&db));
@@ -202,13 +210,8 @@ impl Database {
         self.submit(Job::Appearance).await
     }
 
-    pub async fn save_appearance(
-        &self,
-        value: Appearance,
-        expected: u32,
-    ) -> Result<AppearanceSnapshot> {
-        self.submit(|reply| Job::SaveAppearance(value, expected, reply))
-            .await
+    pub async fn save_appearance(&self, patch: AppearancePatch) -> Result<AppearanceUpdate> {
+        self.submit(|reply| Job::SaveAppearance(patch, reply)).await
     }
 
     pub async fn save_shortcut(&self, shortcut: &str) -> Result<()> {
@@ -321,6 +324,24 @@ fn save_appearance(
     Ok(AppearanceSnapshot { value, revision })
 }
 
+fn apply_appearance(db: &mut Connection, patch: AppearancePatch) -> Result<AppearanceUpdate> {
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let appearance = save_appearance(&tx, patch.value, patch.expected_revision)?;
+    let tools = if patch.apply_to_all {
+        launcher::follow_global(&tx)?;
+        let mut snapshot = tools::appearance(&tx)?;
+        if !snapshot.value.follow_global {
+            snapshot.value.follow_global = true;
+            snapshot = tools::save_appearance(&tx, snapshot)?;
+        }
+        Some(snapshot)
+    } else {
+        None
+    };
+    tx.commit()?;
+    Ok(AppearanceUpdate { appearance, tools })
+}
+
 fn overview_cards(db: &Connection) -> Result<OverviewCardSettings> {
     #[derive(serde::Deserialize)]
     #[serde(untagged, deny_unknown_fields)]
@@ -419,6 +440,93 @@ fn save_shortcut(db: &Connection, shortcut: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::core::{launcher::LauncherAccent, tools::ToolAppearance};
+
+    #[test]
+    fn only_explicit_presets_relink_windows_and_preserve_custom_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = migration::open(&dir.path().join("preset.sqlite3")).unwrap();
+        let custom = ToolAppearance {
+            follow_global: false,
+            accent: LauncherAccent::Jade,
+            opacity: 63,
+            ..Default::default()
+        };
+        let local = LauncherPreferences {
+            follow_global: false,
+            accent: LauncherAccent::Amber,
+            card_appearance: Some(custom),
+            card_visible: true,
+            always_on_top: false,
+            recent_limit: 20,
+            ..Default::default()
+        };
+        launcher::change(
+            &mut db,
+            LauncherChange::Configure {
+                value: local,
+                revision: 0,
+            },
+        )
+        .unwrap();
+        let tools = ToolAppearanceSnapshot {
+            value: custom,
+            revision: 0,
+        };
+        tools::save_appearance(&db, tools).unwrap();
+        let patch = |expected_revision, apply_to_all| AppearancePatch {
+            value: Appearance::default(),
+            expected_revision,
+            apply_to_all,
+        };
+        let normal = apply_appearance(&mut db, patch(0, false)).unwrap();
+        assert!(normal.tools.is_none());
+        assert_eq!(launcher::preferences(&db).unwrap(), (local, 1));
+        assert_eq!(tools::appearance(&db).unwrap().value, custom);
+        assert!(matches!(
+            apply_appearance(&mut db, patch(0, true)),
+            Err(StorageError::Conflict)
+        ));
+        let linked = ToolAppearance {
+            follow_global: true,
+            ..custom
+        };
+        let expected = LauncherPreferences {
+            follow_global: true,
+            card_appearance: Some(linked),
+            ..local
+        };
+        for revision in [1, 2] {
+            let update = apply_appearance(&mut db, patch(revision, true)).unwrap();
+            assert_eq!(update.appearance.revision, revision + 1);
+            assert_eq!(update.tools.unwrap().value, linked);
+            assert_eq!(tools::appearance(&db).unwrap().revision, 2);
+            assert_eq!(launcher::preferences(&db).unwrap(), (expected, 2));
+        }
+    }
+
+    #[test]
+    fn invalid_tool_settings_roll_back_the_entire_preset() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = migration::open(&dir.path().join("rollback.sqlite3")).unwrap();
+        let local = LauncherPreferences {
+            follow_global: false,
+            ..Default::default()
+        };
+        save_setting(&db, "launcher.preferences", &local, 0).unwrap();
+        save_setting(&db, "tools.appearance", &serde_json::json!({}), 0).unwrap();
+        let patch = AppearancePatch {
+            value: Appearance::default(),
+            expected_revision: 0,
+            apply_to_all: true,
+        };
+        assert!(matches!(
+            apply_appearance(&mut db, patch),
+            Err(StorageError::InvalidSetting)
+        ));
+        assert_eq!(appearance(&db).unwrap().revision, 0);
+        assert_eq!(launcher::preferences(&db).unwrap(), (local, 1));
+    }
 
     #[test]
     fn appearance_survives_reopen_and_stale_writes_are_rejected() {

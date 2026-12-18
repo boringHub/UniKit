@@ -1,7 +1,8 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { accents, currentPreset, defaultStyle, materials, presets } from '../core/theme/appearance';
 import { ContentSurface, PreviewStyle, useAppearance, useSaveAppearance } from '../core/theme/theme';
 import type { AppStyle } from '../shared/generated/ipc';
+import { OpacityControl } from './opacity-control';
 
 const windowRadii = [0, 8, 14, 22, 24, 28, 32, 40];
 const cardRadii = [0, 6, 10, 16, 18, 20, 24, 32];
@@ -62,7 +63,6 @@ export function AppearanceSettings() {
   const save = useSaveAppearance();
   const preview = useContext(PreviewStyle);
   const [draft, setDraft] = useState<AppStyle>();
-  const editing = useRef(false);
   useEffect(() => () => preview(undefined), [preview]);
   const snapshot = query.data;
   if (!snapshot) return <ContentSurface>{query.isError ? <p role="alert">{query.error.message}
@@ -71,25 +71,17 @@ export function AppearanceSettings() {
   const style = draft ?? value.style;
   const selected = currentPreset(style);
 
-  function clear() {
-    editing.current = false;
-    setDraft(undefined);
-    preview(undefined);
-  }
-
-  function update(fields: Partial<AppStyle>, reduceMotion = value.reduceMotion) {
-    if (save.isPending) return;
-    const next = { ...value.style, ...fields };
+  function showDraft(next?: AppStyle) {
     setDraft(next);
     preview(next);
-    save.mutate({ expectedRevision: revision, value: { ...value, style: next, reduceMotion } }, { onSettled: clear });
   }
 
-  function finishOpacity() {
-    if (!editing.current) return;
-    editing.current = false;
-    if (style.opacity === value.style.opacity) clear();
-    else update({ opacity: style.opacity });
+  function update(fields: Partial<AppStyle>, { reduceMotion = value.reduceMotion, applyToAll = false } = {}) {
+    if (save.isPending) return;
+    const next = { ...value.style, ...fields };
+    showDraft(next);
+    save.mutate({ expectedRevision: revision, applyToAll, value: { ...value, style: next, reduceMotion } },
+      { onSettled: () => showDraft() });
   }
 
   return <div className="appearance-settings">
@@ -104,9 +96,9 @@ export function AppearanceSettings() {
         </div>
         <div className="theme-grid">
           {presets.map((preset) => <ThemeTile key={preset.name} preset={preset} selected={selected === preset}
-            apply={() => { if (preset !== selected) update(preset.finish); }} />)}
+            apply={() => update(preset.finish, { applyToAll: true })} />)}
         </div>
-        <p>自动保存。启动器、桌面卡片和工具弹窗可在各自的设置中选择是否跟随。</p>
+        <p>选择主题会让启动器、桌面卡片和所有工具弹窗跟随全局外观。关闭跟随后可恢复原来的独立配色。</p>
       </ContentSurface>
       <ContentSurface aria-labelledby="palette-title">
         <h2 id="palette-title">配色与材质</h2>
@@ -117,24 +109,9 @@ export function AppearanceSettings() {
             aria-pressed={key === style.accent} onClick={() => update({ accent: key })}>{key === style.accent ? '✓' : ''}</button>)}
         </div></div>
         <Choices title="窗口材质" value={style.material} options={materials} select={(material) => update({ material })} />
-        <div className="setting-row style-range">
-          <label htmlFor="opacity">背景与卡片不透明度</label>
-          <input id="opacity" type="range" min={10} max={100} step={1} value={style.opacity}
-            aria-valuetext={`${style.opacity}%`} aria-describedby="opacity-note"
-            onPointerDown={() => { editing.current = true; }}
-            onKeyDown={(event) => {
-              if (/^(Arrow|Page|Home|End)/u.test(event.key)) editing.current = true;
-            }}
-            onChange={(event) => {
-              const opacity = event.currentTarget.valueAsNumber;
-              if (!editing.current) { update({ opacity }); return; }
-              const next = { ...style, opacity };
-              setDraft(next);
-              preview(next);
-            }}
-            onPointerCancel={clear} onPointerUp={finishOpacity} onKeyUp={finishOpacity} onBlur={finishOpacity} />
-          <output htmlFor="opacity">{style.opacity}%</output>
-        </div>
+        <OpacityControl id="opacity" value={style.opacity} description="opacity-note" pending={save.isPending}
+          preview={(opacity) => showDraft({ ...style, opacity })} reset={() => showDraft()}
+          commit={(opacity) => opacity === value.style.opacity ? showDraft() : update({ opacity })} />
         <p id="opacity-note">{value.reduceTransparency ? '已启用「减少透明度」，关闭后恢复所选材质与不透明度。'
           : '列表和卡片随背景一起变化，保留少量底色，文字和图标保持清晰。'}</p>
       </ContentSurface>
@@ -154,7 +131,7 @@ export function AppearanceSettings() {
         <Choices title="字体大小" value={style.textSize} select={(textSize) => update({ textSize })}
           options={[['small', '小'], ['normal', '标准'], ['large', '大'], ['extraLarge', '超大']]} />
         <Choices title="动效" value={value.reduceMotion ? 'off' : style.gentleMotion ? 'gentle' : 'standard'}
-          select={(mode) => update({ gentleMotion: mode === 'off' ? style.gentleMotion : mode === 'gentle' }, mode === 'off')}
+          select={(mode) => update({ gentleMotion: mode === 'off' ? style.gentleMotion : mode === 'gentle' }, { reduceMotion: mode === 'off' })}
           options={[['off', '关闭'], ['gentle', '轻柔'], ['standard', '标准']]} />
         <p>关闭动效与「通用设置」中的减少动效同步。恢复默认外观不会关闭辅助功能。</p>
       </ContentSurface>

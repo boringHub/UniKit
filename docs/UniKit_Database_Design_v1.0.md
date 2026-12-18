@@ -104,6 +104,8 @@ settings 仅接受 Rust 白名单 key：`appearance`（全局外观与减少效�
 
 `appearance` 保留布尔值 `reduceTransparency` 和 `reduceMotion`，新增 `style` 对象。旧值缺少该对象时只补默认风格，不重置减少效果开关和 revision。预设名不入库，恢复默认只替换 `style`。Rust 校验枚举和数值范围，拒绝非法值及过期修订，无需变更表结构。
 
+`settings_patch.applyToAll` 为一次性指令，不入库。为 true 时 DB Worker 在同一即时事务内校验并更新 `appearance`，读取最新 `launcher.preferences` 与 `tools.appearance`，仅将关闭的 `followGlobal` 改为 true（包括非空的 `cardAppearance`）。卡片与启动器绑定时保持 null。保留其余偏好，未变化的独立记录不新增也不递增 revision；任一步失败整体回滚。
+
 | style 字段 | 可用值 | 默认值 |
 | --- | --- | --- |
 | theme / accent | system、light、dark / blue、jade、violet、rose、amber、slate | system / blue |

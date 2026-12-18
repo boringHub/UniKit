@@ -30,7 +30,7 @@ export type Appearance = { style: AppStyle, reduceTransparency: boolean, reduceM
 
 export type AppearanceSnapshot = { value: Appearance, revision: number, };
 
-export type AppearancePatch = { value: Appearance, expectedRevision: number, };
+export type AppearancePatch = { value: Appearance, expectedRevision: number, applyToAll: boolean, };
 
 export type CardId = "cpu" | "memory" | "storage" | "network" | "gpu" | "device";
 

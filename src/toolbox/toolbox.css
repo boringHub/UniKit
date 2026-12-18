@@ -27,8 +27,6 @@
   display: grid; place-content: center; width: 2.7rem; height: 2.7rem; flex: none; border-radius: .78rem;
   background: var(--selection); color: var(--accent); font: 700 .95rem 'Cascadia Mono', Consolas, monospace;
 }
-.toolbox-mark[data-category='text'] { background: light-dark(#dff3ed, #21443e); color: light-dark(#086455, #9ce0cf); }
-.toolbox-mark[data-category='time'] { background: light-dark(#eee6fa, #3b3052); color: light-dark(#694397, #d6baf5); }
 .toolbox-card-title { font-weight: 650; }
 .toolbox-cards li { position: relative; }
 .toolbox-card-title { padding-right: 1.6rem; }

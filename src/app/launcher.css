@@ -8,6 +8,13 @@
   [data-accent='amber'] { --accent: light-dark(#984503, #ffba74); --selection: light-dark(#ffedd8, #472b18); }
   [data-accent='slate'] { --accent: light-dark(#3f5169, #c2d2ee); --selection: light-dark(#e6ebf3, #333e51); }
 }
+@media (forced-colors: none) and (prefers-contrast: no-preference) {
+  :is(.theme, .launcher-preview)[data-accent]:not([data-accent='slate']) {
+    --surface: color-mix(in srgb, var(--selection) 18%, light-dark(white, #1b2028));
+    --canvas: color-mix(in srgb, var(--selection) 42%, light-dark(#f4f6fa, #101318));
+    --divider: color-mix(in srgb, var(--accent) 22%, var(--surface));
+  }
+}
 .launcher-settings { display: grid; gap: 1rem; position: relative; }
 .launcher-settings fieldset { min-width: 0; padding: 0; margin-inline: 0; }
 .launcher-settings p { font-size: .875rem; }
@@ -23,7 +30,7 @@
 .launcher-settings .launcher-choice button { border-color: var(--line); }
 .launcher-settings .launcher-choice button[aria-pressed='true'] { border-color: var(--accent); }
 .color-dot { display: inline-block; height: .75rem; width: .75rem; margin-right: .4rem; border-radius: 50%; background: var(--accent); }
-.opacity-control { border-top: 1px solid var(--line); margin-top: 0; padding-top: .8rem; }
+.opacity-control { container-type: inline-size; border-top: 1px solid var(--line); margin-top: 0; padding-top: .8rem; }
 .opacity-label { display: flex; align-items: center; justify-content: space-between; }
 .opacity-label output { color: var(--accent); font-weight: 650; font-variant-numeric: tabular-nums; }
 .opacity-track { padding: .35rem 1.1rem .65rem; }
@@ -34,7 +41,13 @@
   font-size: .8rem; background: transparent; border: none; color: var(--muted); font-variant-numeric: tabular-nums;
 }
 .opacity-presets button::before { content: ''; position: absolute; top: 0; left: 50%; width: 2px; height: .35rem; border-radius: 2px; background: currentColor; }
-.opacity-presets button[aria-pressed='true'] { color: var(--accent); font-weight: 700; }
+.opacity-presets button[aria-pressed='true'] { color: var(--accent); background: var(--selection); font-weight: 700; }
+@container (width < 19rem) {
+  .opacity-track { padding-inline: 0; }
+  .opacity-presets { display: flex; justify-content: space-between; flex-wrap: wrap; height: auto; margin: 0; }
+  .opacity-presets button { position: static; transform: none; padding-block: 0; }
+  .opacity-presets button::before { display: none; }
+}
 .launcher-preview {
   display: grid; place-items: center; padding: 1.15rem; border-radius: .95rem;
   background: radial-gradient(ellipse at 28% 120%, #99ede2, transparent 55%), linear-gradient(120deg, #367ca4, #99bdfa 45%, #9d8ee5 65%, #5b5e9d);
@@ -66,7 +79,7 @@
   --line: color-mix(in srgb, var(--divider) var(--panel-fill), transparent);
   --muted: color-mix(in srgb, var(--secondary) var(--fill), var(--text));
   --backing: color-mix(in srgb, var(--surface) max(0%, calc((.85 - var(--card-opacity)) / (1.05 - var(--card-opacity)) * 85%)), transparent);
-  --card-base: light-dark(#fff, #171d26);
+  --card-base: var(--surface);
   background: color-mix(in srgb, var(--card-base) var(--fill), transparent);
   border: 1px solid color-mix(in srgb, var(--control-line) 60%, transparent);
 }
@@ -79,7 +92,7 @@
   backdrop-filter: blur(18px) saturate(155%);
 }
 [data-material='frosted'] > .floating-surface {
-  --card-base: light-dark(#e8edf5, #2c333e);
+  --card-base: color-mix(in srgb, var(--selection) 56%, light-dark(#f1f4fa, #262d38));
   background-image: radial-gradient(rgb(120 133 153 / .16) .65px, transparent .8px);
   background-size: 3px 3px;
   backdrop-filter: blur(36px) saturate(70%);
@@ -112,7 +125,7 @@
 .launcher-entry strong { font-size: .96rem; font-weight: 620; }
 .launcher-entry small { color: var(--muted); font-size: .82rem; }
 .launcher-entry .toolbox-mark { width: 2.35rem; height: 2.35rem; font-size: .85rem; }
-.launcher-row[aria-selected='true'] .toolbox-mark:not([data-category]), .launcher-row[aria-selected='true'] [data-category='data'] { background: var(--surface); }
+.launcher-row[aria-selected='true'] .toolbox-mark { background: var(--surface); }
 .favorite-button, .launcher-grip, .launcher-search button, .forget-button {
   display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; color: var(--muted); background: transparent; font-size: 1.25rem;
 }

@@ -193,6 +193,8 @@ pub struct AppearanceSnapshot {
 pub struct AppearancePatch {
     pub value: Appearance,
     pub expected_revision: u32,
+    #[serde(default)]
+    pub apply_to_all: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, TS, PartialEq, Eq)]

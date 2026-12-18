@@ -1,9 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { host } from '../core/ipc/client';
-import { ContentSurface } from '../core/theme/theme';
+import { ContentSurface, toolAppearanceKey } from '../core/theme/theme';
 import { FloatingSettings } from './floating-settings';
-
-export const toolAppearanceKey = ['tools', 'appearance'] as const;
 
 export function ToolSettings() {
   const client = useQueryClient();

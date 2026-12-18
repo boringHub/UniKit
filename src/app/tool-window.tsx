@@ -1,12 +1,11 @@
 import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { host } from '../core/ipc/client';
-import { ThemeProvider } from '../core/theme/theme';
+import { ThemeProvider, toolAppearanceKey } from '../core/theme/theme';
 import type { Capability, ToolAppearanceSnapshot } from '../shared/generated/ipc';
 import { ToolEditor } from '../toolbox/toolbox';
 import { toolDefinitions } from '../toolbox/tools';
 import { TitleBar } from './title-bar';
-import { toolAppearanceKey } from './tool-settings';
 
 const infoKey = ['tools', 'window'] as const;
 

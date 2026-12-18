@@ -11,7 +11,7 @@ export function Settings() {
 
   function update<K extends keyof Appearance>(key: K, value: Appearance[K]) {
     if (!appearance.data) return;
-    save.mutate({ expectedRevision: appearance.data.revision, value: { ...appearance.data.value, [key]: value } });
+    save.mutate({ expectedRevision: appearance.data.revision, applyToAll: false, value: { ...appearance.data.value, [key]: value } });
   }
 
   return <>

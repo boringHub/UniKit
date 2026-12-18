@@ -59,6 +59,20 @@ it('offers illustrated radius buttons for every theme and keeps just the linked 
   }
 });
 
+it('marks only an exact opacity preset and leaves arbitrary slider values intact', () => {
+  const stops = [10, 25, 50, 75, 100];
+  for (const opacity of [...stops, 63]) {
+    const html = render(undefined, { ...defaultStyle, opacity });
+    expect(html).toContain(`aria-valuetext="${opacity}%"`);
+    expect(html).toContain('aria-describedby="opacity-note"');
+    const group = html.split('role="group" aria-label="不透明度预设">')[1].split('</div>')[0];
+    expect(group.match(/<button/gu)).toHaveLength(stops.length);
+    for (const stop of stops) {
+      expect(group).toMatch(new RegExp(`aria-pressed="${opacity === stop}"[^>]*>${stop}%</button>`, 'u'));
+    }
+  }
+});
+
 it('keeps independent windows separate while respecting global accessibility preferences', () => {
   const html = render(local);
   expect(html).toContain('data-scheme="dark" data-accent="jade"');

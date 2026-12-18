@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { LauncherProvider } from '../core/launcher';
-import { ToolSettings, toolAppearanceKey } from '../app/tool-settings';
+import { ToolSettings } from '../app/tool-settings';
+import { toolAppearanceKey } from '../core/theme/theme';
 import { ToolWindow } from '../app/tool-window';
 import { expect, it } from 'vitest';
 import type { Capability } from '../shared/generated/ipc';
@@ -83,6 +84,7 @@ it('previews tool opacity in settings without reading launcher preferences', () 
   const html = renderToStaticMarkup(<QueryClientProvider client={client}><ToolSettings /></QueryClientProvider>);
   expect(client.getQueryState(['launcher'])).toBeUndefined();
   expect(html).toContain('id="tool-opacity"');
+  expect(html).toContain('aria-label="不透明度预设"');
   expect(html).toContain('背景与卡片不透明度');
   expect(html).toContain('class="preview-panels"');
   expect(html).toContain('aria-valuetext="65%"');
