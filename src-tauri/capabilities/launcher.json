@@ -13,6 +13,7 @@
     "allow-launcher-hide",
     "allow-launcher-get",
     "allow-launcher-change",
+    "allow-command-execute",
     "allow-page-activate"
   ]
 }

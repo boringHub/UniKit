@@ -141,7 +141,7 @@ type Event<T> = {
 | launcher_get | 空请求 → preferences、revision、favorites、recent | main、launcher、card |
 | launcher_change | favorite / move / forget / clear → 空；record 和 configure（value、revision）仅主窗口可用 | main、launcher |
 | launcher_preview_opacity | payload 为 10–100 的整数或 null（取消临时预览）→ 空；仅转发 `launcher:preview-opacity` 到 launcher、card，不修改 SQLite | main |
-| card_action | open / expand / collapse 仅常驻卡片可用；move 按物理像素增量移动请求窗口自身，限制在工作区 → 空 | card、launcher（仅 move） |
+| card_action | open / expand / collapse / `{ command: { id } }` 仅常驻卡片可用；命令只唤出启动器并发送 `launcher:command`，不执行；move 按物理像素增量移动请求窗口自身，限制在工作区 → 空 | card、launcher（仅 move） |
 | page_activate | capabilityId → 页面唤起 main 并发送 `page:activate`；工具创建或唤回独立窗口 | main、launcher、card |
 | tool_window_info | 空请求 → 当前工具的 [Capability, pinned] | tool-* |
 | tool_window_pin | 布尔值 → 切换并保存本窗口置顶状态 | tool-* |
@@ -152,7 +152,7 @@ type Event<T> = {
 | performance_control | `foreground` / `background` 上报概览是否可见，`pause` / `resume` 控制本次会话的采样，`refresh` 请求尽快更新；不接受前端指定的采样参数 | main |
 | performance_analysis | 空请求 → 最近采样快照及本次连续监测最后 15 分钟的趋势；尚无采样时返回 null。只读内存，不触发采集 | main |
 | overview_cards_get / overview_cards_save | 空请求或 value、expectedRevision → value、defaults、revision；value 为有序 items 与 intervalSeconds | main |
-| command_execute | invocationId、capabilityId、args → result/jobId | main、launcher |
+| command_execute | 当前内置命令：`{ hostEpoch, revision, capabilityId, args }` → 空，使用请求信封的 requestId 关联；args 为 null 或 `{ value: string }`。异步执行计划的 invocationId、result/jobId 留待后续 | 当前仅 launcher |
 | command_complete | invocationId、success/error → ack | 计划所属窗口，限内置 Worker/导航计划 |
 | dashboard_get/save | layoutId、expectedRevision、items → revision | main |
 | metrics_subscribe/unsubscribe | subscriptionId、intervalMs → initial snapshot | main |
@@ -182,9 +182,13 @@ jobId 与 ownerWindow、hostEpoch 绑定。job_status 返回阶段、进度、�
 
 ### 5.3 Registry 与执行
 
-M0 注册可导航的内置页面壳。Rust Registry 通过 `registry_snapshot` 给出有序的 `navigationGroups` 和页面条目上的 `navigationGroup`，React 按此投影为树状导航，Launcher 使用同一组页面条目搜索并提交 `page_activate`。Rust 复核能力 ID 后向主窗口发送 `page:activate`。请求处理器在解码业务 DTO 前检查来源窗口、版本及 8 KiB 接收体大小，各窗口分别声明命令权限。命令执行计划及通用事件信封由后续阶段接入。
+M0 注册可导航的内置页面壳。Rust Registry 通过 `registry_snapshot` 给出有序的 `navigationGroups` 和页面条目上的 `navigationGroup`，React 按此投影为树状导航，Launcher 使用同一组页面条目搜索并提交 `page_activate`。Rust 复核能力 ID 后向主窗口发送 `page:activate`。请求处理器在解码业务 DTO 前检查来源窗口、版本及 8 KiB 接收体大小，各窗口分别声明命令权限。异步命令执行计划及通用事件信封由后续阶段接入。
 
-全局外观沿用 `settings_get` 与 `settings_patch`。Rust 校验 `AppStyle` 枚举和数值范围，按修订号保存；成功后用 `appearance:changed` 向 launcher、card 和已打开的工具窗口发送快照。主窗口用命令返回值更新缓存，其他窗口订阅后重新取快照、忽略旧修订通知。保存失败时清除临时预览、提示错误并重新读取偏好。字段和旧值兼容规则见数据库设计的 `appearance` 说明。
+M1 快照中内置命令为 `kind: command`、`execution: hostCommand`，无导航路由。`command.choices` 仅暴露选项 value 和 label，空数组表示无参数；非命令的 `command` 为 null。`page_activate` 和主窗口的 `record` 不接受命令。Rust 在 `command_execute` 中校验 hostEpoch 与 Registry revision，重新查找当前能力并匹配固定选项，过期、未知或参数不符时拒绝，不执行搜索文本。执行成功才由宿主更新最近使用，历史写入失败不重试原操作。
+
+`builtin.monitor.pause` 和 `builtin.monitor.resume` 只控制会话内采样并通知 main 刷新；`builtin.monitor.interval` 按当前修订仅改 `dashboard.cards` 的间隔，提交后更新采样器并发送 `overview:changed`。主窗口已有编辑草稿保留原修订，冲突时要求重新载入。`builtin.card.visibility` 只改卡片显隐，沿用偏好修订校验和窗口回滚。`builtin.appearance.preset` 只接受预设 ID，由 Rust 生成完整样式补丁，保留密度、字号、动效和辅助功能。设置页预设也从同一 Rust 定义生成。
+
+全局外观沿用 `settings_get` 与 `settings_patch`。Rust 校验 `AppStyle` 枚举和数值范围，按修订号保存；成功后用 `appearance:changed` 向 main、launcher、card 和已打开的工具窗口发送快照。各窗口订阅后重新取快照、忽略旧修订通知。保存失败时清除临时预览、提示错误并重新读取偏好。字段和旧值兼容规则见数据库设计的 `appearance` 说明。
 
 仅点击主题预设（含重选）传 `applyToAll: true`，在同一事务内恢复各窗口跟随。提交后额外用 `launcher:changed` 通知 main、launcher、card 重新读取偏好，向已打开的工具发送 `tools:appearance` 快照，刷新主窗口的工具外观缓存，不重建窗口或编辑器。全局和独立外观共用 10%、25%、50%、75%、100% 五档不透明度按钮及 1% 步长滑条，只有精确匹配时高亮对应档位。点选不透明度不修改跟随关系。
 

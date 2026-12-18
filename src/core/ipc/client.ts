@@ -3,7 +3,7 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type {
   AppearancePatch, AppearanceSnapshot, ComputerOverview, ErrorCode, OverviewCardPatch, OverviewCardSettings,
-  Capability, CardAction, LauncherChange, LauncherSnapshot, ToolAppearanceSnapshot,
+  Capability, CardAction, CommandRequest, LauncherChange, LauncherSnapshot, ToolAppearanceSnapshot,
   PageActivation, PerformanceAction, PerformanceSample, PerformanceSnapshot, RegistrySnapshot, Reply, Request, ShellStatus,
 } from '../../shared/generated/ipc';
 
@@ -53,6 +53,7 @@ export const host = {
   onPerformance: (refresh: () => void) => getCurrentWebviewWindow().listen('performance:updated', refresh),
   performanceAnalysis: () => invokeHost<PerformanceSample | null>('performance_analysis', {}),
   overviewCards: () => invokeHost<OverviewCardSettings>('overview_cards_get', {}),
+  onOverviewChanged: (refresh: () => void) => getCurrentWebviewWindow().listen('overview:changed', refresh),
   saveOverviewCards: (payload: OverviewCardPatch) => invokeHost<OverviewCardSettings, OverviewCardPatch>('overview_cards_save', payload),
   getAppearance: () => invokeHost<AppearanceSnapshot>('settings_get', {}),
   saveAppearance: (payload: AppearancePatch) => invokeHost<AppearanceSnapshot, AppearancePatch>('settings_patch', payload),
@@ -72,6 +73,9 @@ export const host = {
     getCurrentWebviewWindow().listen<number | null>('launcher:preview-opacity', (event) => receive(event.payload)),
   cardAction: (action: CardAction) => invokeHost<void, CardAction>('card_action', action),
   onLauncher: (refresh: () => void) => getCurrentWebviewWindow().listen('launcher:changed', refresh),
+  onCommand: (select: (id: string) => void) =>
+    getCurrentWebviewWindow().listen<string>('launcher:command', (event) => select(event.payload)),
+  executeCommand: (request: CommandRequest) => invokeHost<void, CommandRequest>('command_execute', request),
   activatePage: (capabilityId: string) => invokeHost<void, { capabilityId: string }>('page_activate', { capabilityId }),
   onAppearance: (receive: (value: AppearanceSnapshot) => void) =>
     getCurrentWebviewWindow().listen<AppearanceSnapshot>('appearance:changed', (event) => receive(event.payload)),

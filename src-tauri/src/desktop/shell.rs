@@ -71,6 +71,7 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         shortcut: Mutex::new(status),
         shortcut_change: tokio::sync::Mutex::new(()),
         card_change: tokio::sync::Mutex::new(()),
+        overview_change: tokio::sync::Mutex::new(()),
         tool_change: tokio::sync::Mutex::new(()),
         initial_position,
         move_sequence: AtomicU32::new(0),

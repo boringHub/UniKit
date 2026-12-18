@@ -10,6 +10,10 @@ export const appearanceKey = ['appearance'] as const;
 export const toolAppearanceKey = ['tools', 'appearance'] as const;
 export const PreviewStyle = createContext<(draft?: AppStyle) => void>(() => undefined);
 
+function acceptAppearance(next: AppearanceSnapshot) {
+  return (current?: AppearanceSnapshot) => current && current.revision > next.revision ? current : next;
+}
+
 export function useAppearance() {
   return useQuery({ queryKey: appearanceKey, queryFn: host.getAppearance, enabled: isTauri() });
 }
@@ -19,7 +23,7 @@ export function useSaveAppearance() {
   return useMutation({
     mutationFn: host.saveAppearance,
     onSuccess: (next, patch) => {
-      client.setQueryData(appearanceKey, next);
+      client.setQueryData(appearanceKey, acceptAppearance(next));
       if (patch.applyToAll) void client.invalidateQueries({ queryKey: toolAppearanceKey, refetchType: 'all' });
     },
     onError: () => client.invalidateQueries({ queryKey: appearanceKey }),
@@ -53,13 +57,16 @@ export function ThemeProvider({ children, local, opacity }: ThemeProps) {
   const { data } = useAppearance();
   const [draft, setDraft] = useState<AppStyle>();
   const client = useQueryClient();
+  const globalWindow = !local;
   useEffect(() => {
     if (!isTauri()) return;
-    const listener = host.onAppearance((next) => client.setQueryData<AppearanceSnapshot>(appearanceKey,
-      (current) => current && current.revision > next.revision ? current : next));
+    const listener = host.onAppearance((next) => {
+      client.setQueryData(appearanceKey, acceptAppearance(next));
+      if (globalWindow) void client.invalidateQueries({ queryKey: toolAppearanceKey });
+    });
     void listener.then(() => client.invalidateQueries({ queryKey: appearanceKey })).catch(() => undefined);
     return () => { void listener.then((unlisten) => unlisten()).catch(() => undefined); };
-  }, [client]);
+  }, [client, globalWindow]);
 
   const style = draft ?? data?.value.style ?? defaultStyle;
   const linked = !local || local.followGlobal;

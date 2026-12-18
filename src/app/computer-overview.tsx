@@ -158,6 +158,15 @@ export function ComputerOverview() {
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const visible = useSyncExternalStore(subscribeToVisibility, isDocumentVisible);
   const settings = useQuery({ queryKey: cardSettingsKey, queryFn: host.overviewCards, staleTime: Infinity, retry: false });
+  useEffect(() => {
+    // Do not replace an open draft. Its original revision still fences the save;
+    // closing the dialog or returning to this page picks up changes made elsewhere.
+    if (settingsOpen) return;
+    const refresh = () => { void queryClient.invalidateQueries({ queryKey: cardSettingsKey }); };
+    const listener = host.onOverviewChanged(refresh);
+    void listener.then(refresh).catch(() => undefined);
+    return () => { void listener.then((stop) => stop()).catch(() => undefined); };
+  }, [settingsOpen, queryClient]);
   const layoutReady = !!settings.data || settings.isError;
   const layout = settings.data?.value ?? fallbackLayout;
   const items = layout.items.filter((item) => item.visible);

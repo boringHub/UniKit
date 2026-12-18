@@ -62,7 +62,7 @@ export function FloatingSettings({ preferences, pending, update, previewOpacity,
       {...floatingAppearance(resolved, preferences.followGlobal ? null : draft)}>
       <div className={`floating-surface ${tool ? 'tool-preview' : card ? 'card-preview' : ''}`}>
         {tool ? <><span className="toolbox-mark">{'{}'}</span>JSON 工具<span className="tool-preview-action">格式化</span></>
-          : <><span className="brand-mark" />搜索工具和页面<kbd>{card ? '⌄' : '↵'}</kbd></>}
+          : <><span className="brand-mark" />搜索工具、页面和命令<kbd>{card ? '⌄' : '↵'}</kbd></>}
         <div className="preview-panels"><span />{tool && <span />}</div>
       </div>
     </div>

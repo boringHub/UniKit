@@ -143,6 +143,7 @@ pub struct CardPosition {
 #[serde(rename_all = "camelCase")]
 pub enum CardAction {
     Open,
+    Command { id: String },
     Expand,
     Collapse,
     Move { horizontal: i16, vertical: i16 },

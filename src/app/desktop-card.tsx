@@ -39,7 +39,7 @@ export function DesktopCard() {
             event.key === 'ArrowUp' ? -10 : event.key === 'ArrowDown' ? 10 : 0);
         }} {...dragProps}>⠿</button>
       <button className="card-open" disabled={busy} onClick={() => void act(() => host.cardAction('open'))}>
-        <span className="brand-mark" aria-hidden="true" />{message && !expanded ? <span role="alert" title={message}>{message}</span> : '搜索工具和页面'}
+        <span className="brand-mark" aria-hidden="true" />{message && !expanded ? <span role="alert" title={message}>{message}</span> : '搜索工具、页面和命令'}
       </button>
       <button className="card-expand" aria-label={expanded ? '收起收藏' : '展开收藏'} aria-expanded={expanded} disabled={busy} onClick={toggle}>
         <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" fill="none" strokeWidth="2" strokeLinecap="round"><path d="m5 9 7 7 7-7" /></svg>
@@ -52,7 +52,8 @@ export function DesktopCard() {
       {state?.favorites.map((id) => {
         const item = registry.data?.entries.find((entry) => entry.id === id && entry.available);
         return <button key={id} disabled={!item || busy} onClick={() => void act(async () => {
-          await host.activatePage(id);
+          if (item?.command) await host.cardAction({ command: { id } });
+          else await host.activatePage(id);
           await host.cardAction('collapse');
           setExpanded(false);
         })}>

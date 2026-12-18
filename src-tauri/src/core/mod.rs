@@ -1,3 +1,4 @@
+pub mod commands;
 pub mod ipc;
 pub mod launcher;
 pub mod registry;

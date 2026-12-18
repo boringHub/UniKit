@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { host, isTauri } from '../core/ipc/client';
+import { host, IpcFailure, isTauri } from '../core/ipc/client';
 import { FavoriteButton, useCardDrag, useLauncher } from '../core/launcher';
-import { findCapabilities, useRegistry } from '../core/registry/registry';
-import type { Capability, LauncherSection } from '../shared/generated/ipc';
+import { findCapabilities, initialChoice, useRegistry } from '../core/registry/registry';
+import type { Capability, CommandChoice, LauncherSection } from '../shared/generated/ipc';
 import { toolDefinitions } from '../toolbox/tools';
 
-const sections = [['all', '全部'], ['favorites', '我的收藏'], ['recent', '最近使用']] as const;
+const sections = [['all', '全部'], ['commands', '命令'], ['favorites', '我的收藏'], ['recent', '最近使用']] as const;
+type Section = LauncherSection | 'commands';
 
 export function Launcher() {
   const registry = useRegistry();
   const { state, change, pending, error: storageError } = useLauncher();
   const [term, setTerm] = useState('');
-  const [selected, setSelected] = useState<LauncherSection>();
+  const [selected, setSelected] = useState<Section>();
+  const [commandId, selectCommand] = useState<string>();
+  const [success, setSuccess] = useState('');
   const [index, setIndex] = useState(0);
   const [error, setError] = useState('');
   const { dragProps } = useCardDrag(setError);
@@ -23,9 +26,10 @@ export function Launcher() {
   const section = term.trim() ? 'all' : selected ?? state?.preferences.section ?? 'all';
   const recent = state?.recent ?? [];
   const available = new Map(entries.filter((entry) => entry.available).map((entry) => [entry.id, entry]));
+  const command = commandId ? available.get(commandId) : undefined;
   const ids = section === 'favorites' ? state?.favorites ?? [] : section === 'recent'
     ? recent.slice(0, state?.preferences.recentLimit).map(({ id }) => id)
-    : findCapabilities(entries, term, undefined, state).map(({ id }) => id);
+    : findCapabilities(entries, term, section === 'commands' ? 'command' : undefined, state).map(({ id }) => id);
   const current = Math.min(index, ids.length - 1);
   const active = ids[current];
   const message = error || registry.error?.message || storageError;
@@ -35,20 +39,59 @@ export function Launcher() {
     focusSearch();
     window.addEventListener('focus', focusSearch);
     return () => window.removeEventListener('focus', focusSearch);
+  }, [command]);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    const listener = host.onCommand((id) => {
+      setError(''); setSuccess(''); setConfirmClear(false);
+      setSelected('commands'); setTerm(''); setIndex(0); selectCommand(id);
+    });
+    return () => { void listener.then((stop) => stop()).catch(() => undefined); };
   }, []);
 
   useEffect(() => {
     if (active) document.getElementById(active)?.scrollIntoView({ block: 'nearest' });
-  }, [active, current]);
+  }, [active, current, command]);
 
-  function reset(next?: LauncherSection) {
+  function reset(next?: Section) {
     setTerm(''); setSelected(next); setIndex(0); setError(''); setConfirmClear(false);
+    setSuccess(''); selectCommand(undefined);
     search.current?.focus();
+  }
+
+  function back() {
+    if (opening) return;
+    setError(''); selectCommand(undefined);
+  }
+
+  async function execute(item: Capability, choice?: CommandChoice) {
+    if (opening || !registry.data) return;
+    const { hostEpoch, revision } = registry.data;
+    setOpening(true); setError(''); setSuccess('');
+    try {
+      await host.executeCommand({ capabilityId: item.id, hostEpoch, revision, args: choice ? { value: choice.value } : null });
+      reset(selected);
+      setSuccess(`已执行：${item.title}${choice ? ` · ${choice.label}` : ''}`);
+    } catch (problem) {
+      if (problem instanceof IpcFailure && ['CONFLICT', 'NOT_FOUND'].includes(problem.code ?? '')) {
+        selectCommand(undefined);
+        void registry.refetch();
+      }
+      setError((problem as Error).message);
+    } finally { setOpening(false); }
   }
 
   async function open(id?: string) {
     if (opening || !isTauri()) return;
     if (id && !available.has(id)) { setError('该条目暂不可用。'); return; }
+    const item = id && available.get(id);
+    if (item && item.command) {
+      setError(''); setConfirmClear(false); setSuccess('');
+      if (item.command.choices.length) selectCommand(item.id);
+      else await execute(item);
+      return;
+    }
     setOpening(true);
     try {
       if (id) await host.activatePage(id);
@@ -66,16 +109,27 @@ export function Launcher() {
   return <main className="launcher floating-surface" aria-label="启动器" onKeyDown={(event) => {
     if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
     event.preventDefault();
-    if (confirmClear) setConfirmClear(false);
+    if (command) back();
+    else if (confirmClear) setConfirmClear(false);
     else void open();
   }}>
+    {command?.command ? <>
+      <div className="launcher-search command-heading" {...dragProps}>
+        <button type="button" aria-label="返回搜索结果" disabled={opening} onClick={back}>
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m14 5-7 7 7 7"/></svg>
+        </button>
+        <strong id="command-title">{command.title}</strong>
+        <button type="button" aria-label="关闭启动器" disabled={opening} onClick={() => void open()}><span className="window-glyph close" aria-hidden="true" /></button>
+      </div>
+      <CommandOptions key={command.id} command={command} term={term} busy={opening} run={(choice) => void execute(command, choice)} />
+    </> : <>
       <div className="launcher-search" {...dragProps}>
         <span title="拖动启动器"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" /></svg></span>
-        <input ref={search} aria-label="查找工具或页面" id="page-search" placeholder="搜索工具和页面，支持拼音首字母" value={term} autoComplete="off" role="combobox"
+        <input ref={search} aria-label="查找工具、页面和命令" id="page-search" placeholder="搜索工具、页面和命令" value={term} autoComplete="off" role="combobox" readOnly={opening}
           aria-autocomplete="list" aria-controls="page-results" aria-haspopup="grid" aria-expanded="true" aria-activedescendant={active}
-          onChange={(event) => { setTerm(event.target.value); setIndex(0); setError(''); setConfirmClear(false); }}
+          onChange={(event) => { setTerm(event.target.value); setIndex(0); setError(''); setSuccess(''); setConfirmClear(false); }}
           onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing || !active) return;
+            if (event.nativeEvent.isComposing || !active || opening || (event.repeat && event.key === 'Enter')) return;
             if (event.key === 'Enter') { event.preventDefault(); void open(active); }
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault();
@@ -101,7 +155,7 @@ export function Launcher() {
           <button onClick={() => setConfirmClear(false)}>取消</button>
         </div> : <button onClick={() => setConfirmClear(true)}>清空记录</button>)}
       </div>
-      <div id="page-results" role="grid" aria-label="工具和页面搜索结果">
+      <div id="page-results" role="grid" aria-label="工具、页面和命令搜索结果">
         {ids.map((id, position) => {
           const item = available.get(id);
           const title = item?.title ?? id;
@@ -132,8 +186,8 @@ export function Launcher() {
             <div role="gridcell" className="launcher-entry">
               <button type="button" disabled={!item || opening} onClick={() => void open(id)}>
                 <EntryMark item={item} />
-                <span><strong>{title}</strong><small>{!item ? '暂不可用' : used
-                  ? `${new Date(used.lastUsedAt).toLocaleString('zh-CN', { dateStyle: 'short', timeStyle: 'short' })} · 已打开 ${used.count} 次`
+                <span><strong>{title}{item?.command && <span className="command-tag">命令</span>}</strong><small>{!item ? '暂不可用' : used
+                  ? `${new Date(used.lastUsedAt).toLocaleString('zh-CN', { dateStyle: 'short', timeStyle: 'short' })} · 已${item.command ? '执行' : '打开'} ${used.count} 次`
                   : item.description}</small></span>
               </button>
             </div>
@@ -143,16 +197,53 @@ export function Launcher() {
           </div>;
         })}
       </div>
-      {message && <p role="alert" className="notice">{message}</p>}
       {!ids.length && !message && <p className="launcher-empty" role="status">{!isTauri() ? '请在桌面应用中使用启动器。' : registry.isPending ? '正在加载…'
-        : section === 'favorites' ? '点击工具右侧的星标，即可收藏到这里。' : section === 'recent' ? '还没有使用记录。' : '没有匹配的工具或页面。'}</p>}
-      <footer {...dragProps} title="拖动启动器"><span><kbd>↑</kbd> <kbd>↓</kbd> 选择</span><span><kbd>Enter</kbd> 打开</span>
-        {section === 'favorites' && ids.length > 1 && <span>拖动手柄排序</span>}<span><kbd>Esc</kbd> 关闭</span></footer>
+        : section === 'favorites' ? '点击结果右侧的星标，即可收藏到这里。' : section === 'recent' ? '还没有使用记录。' : '没有匹配的工具、页面或命令。'}</p>}
+    </>}
+    {message && <p role="alert" className="notice">{message}</p>}
+    {success && <p role="status" className="command-success">{success}</p>}
+    <footer {...dragProps} title="拖动启动器"><span><kbd>↑</kbd> <kbd>↓</kbd> 选择</span>
+      <span><kbd>Enter</kbd> {command ? '执行' : enterHint(available.get(active))}</span>
+      {!command && section === 'favorites' && ids.length > 1 && <span>拖动手柄排序</span>}<span><kbd>Esc</kbd> {command ? '返回' : '关闭'}</span></footer>
   </main>;
+}
+
+function enterHint(item?: Capability) {
+  if (!item?.command) return '打开';
+  return item.command.choices.length ? '选择参数' : '执行';
+}
+
+export function CommandOptions({ command, term, busy, run }: {
+  command: Capability; term: string; busy: boolean; run: (choice?: CommandChoice) => void;
+}) {
+  const options = command.command?.choices ?? [];
+  const buttons = useRef<HTMLDivElement>(null);
+  const initial = initialChoice(options, term);
+  useEffect(() => { buttons.current?.querySelectorAll('button')[initial]?.focus(); }, [initial]);
+  return <>
+    <p className="command-description" id="command-description">{command.description}</p>
+    <div ref={buttons} className="command-options" role="group" aria-labelledby="command-title" aria-describedby="command-description"
+      aria-busy={busy} onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || (event.key === 'Enter' && event.repeat)) { event.preventDefault(); return; }
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        const rows = Array.from(event.currentTarget.querySelectorAll('button'));
+        const index = rows.indexOf(event.target as HTMLButtonElement);
+        const target = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1
+          : (index + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
+        rows[target]?.focus();
+      }}>
+      {(options.length ? options : [undefined]).map((choice) => <button key={choice?.value ?? 'run'} type="button"
+        aria-disabled={busy} onClick={() => { if (!busy) run(choice); }}>
+        {choice?.label ?? `执行${command.title}`}<span aria-hidden="true">↵</span>
+      </button>)}
+    </div>
+  </>;
 }
 
 export function EntryMark({ item }: { item?: Capability }) {
   return <span className="toolbox-mark" data-category={item?.toolCategory} aria-hidden="true">
-    {item ? toolDefinitions[item.id]?.mark ?? item.title[0] : '?'}
+    {item?.command ? <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m4 6 6 6-6 6m9 0h7" /></svg>
+      : item ? toolDefinitions[item.id]?.mark ?? item.title[0] : '?'}
   </span>;
 }

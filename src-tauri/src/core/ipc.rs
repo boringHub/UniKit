@@ -149,23 +149,25 @@ pub struct AppStyle {
 
 impl Default for AppStyle {
     fn default() -> Self {
-        Self {
-            theme: ColorMode::System,
-            accent: LauncherAccent::Blue,
-            material: LauncherMaterial::Liquid,
-            opacity: 95,
-            window_radius: 24,
-            card_radius: 18,
-            buttons: ButtonShape::Capsule,
-            shadow: ShadowLevel::Soft,
-            density: Density::Comfortable,
-            text_size: TextSize::Normal,
-            gentle_motion: true,
-        }
+        Self::DEFAULT
     }
 }
 
 impl AppStyle {
+    pub const DEFAULT: Self = Self {
+        theme: ColorMode::System,
+        accent: LauncherAccent::Blue,
+        material: LauncherMaterial::Liquid,
+        opacity: 95,
+        window_radius: 24,
+        card_radius: 18,
+        buttons: ButtonShape::Capsule,
+        shadow: ShadowLevel::Soft,
+        density: Density::Comfortable,
+        text_size: TextSize::Normal,
+        gentle_motion: true,
+    };
+
     pub fn valid(&self) -> bool {
         (10..=100).contains(&self.opacity) && self.window_radius <= 40 && self.card_radius <= 32
     }

@@ -11,7 +11,7 @@ import { Toolbox, ToolEditor } from './toolbox';
 const date: Capability = {
   id: 'builtin.toolbox.date', title: '日期计算', route: '/toolbox/date', description: '推算日期',
   kind: 'tool', owner: 'builtin', version: 1, execution: 'navigate', available: true, keywords: 'rqjs',
-  navigationGroup: null, toolCategory: 'time',
+  navigationGroup: null, toolCategory: 'time', command: null,
 };
 
 const sql: Capability = { ...date, id: 'builtin.toolbox.sql', title: 'SQL 格式化', route: '/toolbox/sql', toolCategory: 'data' };

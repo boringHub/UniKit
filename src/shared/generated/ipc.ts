@@ -46,6 +46,14 @@ export type OverviewCardPatch = { value: OverviewCards, expectedRevision: number
 
 export type PageTarget = { capabilityId: string, };
 
+export type CommandRequest = { hostEpoch: string, revision: number, capabilityId: string, args: CommandArgs | null, };
+
+export type CommandArgs = { value: string, };
+
+export type CommandSpec = { choices: Array<CommandChoice>, };
+
+export type CommandChoice = { value: string, label: string, };
+
 export type ShortcutPatch = { shortcut: string, };
 
 export type LauncherTheme = "app" | "light" | "dark";
@@ -66,7 +74,7 @@ export type LauncherPreferences = { followGlobal: boolean, cardAppearance: ToolA
 
 export type LauncherChange = { "action": "favorite", id: string, saved: boolean, } | { "action": "move", id: string, target: string, } | { "action": "record", id: string, } | { "action": "forget", id: string, } | { "action": "clear" } | { "action": "configure", value: LauncherPreferences, revision: number, };
 
-export type CardAction = "open" | "expand" | "collapse" | { "move": { horizontal: number, vertical: number, } };
+export type CardAction = "open" | { "command": { id: string, } } | "expand" | "collapse" | { "move": { horizontal: number, vertical: number, } };
 
 export type RecentItem = { id: string, count: number, lastUsedAt: number, };
 
@@ -104,9 +112,9 @@ export type PerformanceSample = { sampledAt: number, cpuState: MetricState, freq
 
 export type PageActivation = { route: string, };
 
-export type CapabilityKind = "page" | "tool";
+export type CapabilityKind = "page" | "tool" | "command";
 
-export type Execution = "navigate";
+export type Execution = "navigate" | "hostCommand";
 
 export type NavigationGroupId = "tools" | "extensions" | "app";
 
@@ -114,6 +122,87 @@ export type NavigationGroup = { id: NavigationGroupId, title: string, };
 
 export type ToolCategory = "text" | "data" | "time";
 
-export type Capability = { id: string, kind: CapabilityKind, owner: string, version: number, execution: Execution, available: boolean, route: string, title: string, description: string, keywords: string, navigationGroup: NavigationGroupId | null, toolCategory: ToolCategory | null, };
+export type Capability = { id: string, kind: CapabilityKind, owner: string, version: number, execution: Execution, available: boolean, route: string, title: string, description: string, keywords: string, navigationGroup: NavigationGroupId | null, toolCategory: ToolCategory | null, command: CommandSpec | null, };
 
 export type RegistrySnapshot = { hostEpoch: string, revision: number, navigationGroups: Array<NavigationGroup>, entries: Array<Capability>, };
+
+export const themePresets = [
+  {
+    "finish": {
+      "accent": "blue",
+      "buttons": "capsule",
+      "cardRadius": 18,
+      "material": "liquid",
+      "opacity": 95,
+      "shadow": "soft",
+      "theme": "system",
+      "windowRadius": 24
+    },
+    "name": "冰川蓝"
+  },
+  {
+    "finish": {
+      "accent": "violet",
+      "buttons": "capsule",
+      "cardRadius": 20,
+      "material": "frosted",
+      "opacity": 95,
+      "shadow": "standard",
+      "theme": "system",
+      "windowRadius": 28
+    },
+    "name": "薰衣草"
+  },
+  {
+    "finish": {
+      "accent": "jade",
+      "buttons": "rounded",
+      "cardRadius": 16,
+      "material": "liquid",
+      "opacity": 90,
+      "shadow": "soft",
+      "theme": "system",
+      "windowRadius": 22
+    },
+    "name": "薄荷绿"
+  },
+  {
+    "finish": {
+      "accent": "rose",
+      "buttons": "capsule",
+      "cardRadius": 24,
+      "material": "liquid",
+      "opacity": 93,
+      "shadow": "soft",
+      "theme": "system",
+      "windowRadius": 32
+    },
+    "name": "樱花粉"
+  },
+  {
+    "finish": {
+      "accent": "slate",
+      "buttons": "rounded",
+      "cardRadius": 18,
+      "material": "liquid",
+      "opacity": 98,
+      "shadow": "deep",
+      "theme": "dark",
+      "windowRadius": 24
+    },
+    "name": "深空黑"
+  },
+  {
+    "finish": {
+      "accent": "slate",
+      "buttons": "small",
+      "cardRadius": 10,
+      "material": "plain",
+      "opacity": 100,
+      "shadow": "none",
+      "theme": "light",
+      "windowRadius": 14
+    },
+    "name": "极简白"
+  }
+] as const;

@@ -19,6 +19,7 @@ fn main() {
             "launcher_preview_opacity",
             "card_action",
             "page_activate",
+            "command_execute",
             "tool_window_info",
             "tool_window_pin",
             "tool_appearance_get",

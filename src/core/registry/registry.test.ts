@@ -3,8 +3,8 @@ import type { Capability, LauncherSnapshot, RegistrySnapshot } from '../../share
 import { findCapabilities, navigationTree } from './registry';
 
 const options: Capability[] = [
-  { id: 'builtin.settings.page', route: '/settings', title: '设置', keywords: 'sz shezhi', description: '外观与全局快捷键', kind: 'page', execution: 'navigate', available: true, owner: 'builtin', version: 1, navigationGroup: 'app', toolCategory: null },
-  { id: 'builtin.plugins.page', route: '/plugins', title: '插件中心', keywords: 'cjzx', description: '设置扩展', kind: 'page', execution: 'navigate', available: false, owner: 'builtin', version: 1, navigationGroup: 'extensions', toolCategory: null },
+  { id: 'builtin.settings.page', route: '/settings', title: '设置', keywords: 'sz shezhi', description: '外观与全局快捷键', kind: 'page', execution: 'navigate', available: true, owner: 'builtin', version: 1, navigationGroup: 'app', toolCategory: null, command: null },
+  { id: 'builtin.plugins.page', route: '/plugins', title: '插件中心', keywords: 'cjzx', description: '设置扩展', kind: 'page', execution: 'navigate', available: false, owner: 'builtin', version: 1, navigationGroup: 'extensions', toolCategory: null, command: null },
 ];
 const json: Capability = { ...options[0], id: 'builtin.toolbox.json', route: '/toolbox/json', title: 'JSON 工具', keywords: 'jsongj', description: '格式化与压缩', kind: 'tool', navigationGroup: null, toolCategory: 'data' };
 

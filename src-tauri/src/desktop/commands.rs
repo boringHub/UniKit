@@ -1,12 +1,13 @@
 use super::{Host, shell, tool_windows};
 use crate::{
     core::{
+        commands::{CommandRequest, HostAction},
         ipc::*,
         launcher::{CardAction, LauncherChange, LauncherPreferences, LauncherSnapshot},
         registry::{Capability, CapabilityKind, RegistrySnapshot},
         tools::ToolAppearanceSnapshot,
     },
-    storage::{SCHEMA_VERSION, StorageError},
+    storage::{AppearanceUpdate, SCHEMA_VERSION, StorageError},
 };
 use serde::de::DeserializeOwned;
 use std::sync::Arc;
@@ -219,15 +220,29 @@ pub async fn overview_cards_save(
     if !request.payload.value.valid() {
         return Ok(Reply::from_result(request.request_id, Err(invalid())));
     }
-    let result = match &host.db {
-        Some(db) => db
-            .save_overview_cards(request.payload.value, request.payload.expected_revision)
-            .await
-            .inspect(|settings| host.performance.set_cards(settings.value))
-            .map_err(storage_error),
-        None => Err(storage_unavailable()),
-    };
+    let result = save_cards(
+        &host,
+        request.payload.value,
+        request.payload.expected_revision,
+    )
+    .await;
     Ok(Reply::from_result(request.request_id, result))
+}
+
+async fn save_cards(
+    host: &Host,
+    value: OverviewCards,
+    revision: u32,
+) -> Result<OverviewCardSettings, IpcError> {
+    let db = host.db.as_ref().ok_or_else(storage_unavailable)?;
+    // Keep the sampler update ordered with writes from both settings and launcher.
+    let _guard = host.overview_change.lock().await;
+    let saved = db
+        .save_overview_cards(value, revision)
+        .await
+        .map_err(storage_error)?;
+    host.performance.set_cards(saved.value);
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -265,19 +280,30 @@ pub async fn settings_patch(
         None => Err(storage_unavailable()),
     };
     let result = result.map(|update| {
-        let snapshot = update.appearance;
-        let _ = window.emit_to("launcher", "appearance:changed", &snapshot);
-        let _ = window.emit_to("card", "appearance:changed", &snapshot);
-        notify_tools(&window, "appearance:changed", &snapshot);
-        if let Some(tools) = update.tools {
-            notify_tools(&window, "tools:appearance", tools);
-            for label in WINDOWS {
-                let _ = window.emit_to(*label, "launcher:changed", ());
-            }
+        if update.tools.is_some() {
+            notify_launcher(&window);
         }
-        snapshot
+        publish_appearance(&window, update)
     });
     Ok(Reply::from_result(request.request_id, result))
+}
+
+fn publish_appearance(window: &WebviewWindow, update: AppearanceUpdate) -> AppearanceSnapshot {
+    let snapshot = update.appearance;
+    for label in WINDOWS {
+        let _ = window.emit_to(*label, "appearance:changed", &snapshot);
+    }
+    notify_tools(window, "appearance:changed", &snapshot);
+    if let Some(tools) = update.tools {
+        notify_tools(window, "tools:appearance", tools);
+    }
+    snapshot
+}
+
+fn notify_launcher(window: &WebviewWindow) {
+    for label in WINDOWS {
+        let _ = window.emit_to(*label, "launcher:changed", ());
+    }
 }
 
 fn notify_tools(window: &WebviewWindow, event: &str, value: impl serde::Serialize + Clone) {
@@ -468,32 +494,48 @@ async fn change_launcher(
         ));
     }
     match &change {
-        Record { id } | Favorite { id, saved: true } if host.registry.navigate(id).is_none() => {
+        Record { id } if host.registry.navigate(id).is_none() => {
+            return Err(invalid());
+        }
+        Favorite { id, saved: true } if host.registry.available(id).is_none() => {
             return Err(invalid());
         }
         Configure { value, revision } => {
-            if !value.valid() {
-                return Err(invalid());
-            }
-            let _guard = host.card_change.lock().await;
-            let old = db.launcher().await.map_err(storage_error)?;
-            if old.revision != *revision {
-                return Err(storage_error(StorageError::Conflict));
-            }
-            let app = window.app_handle();
-            if shell::sync_card(app, *value).is_err() {
-                let _ = shell::sync_card(app, old.preferences);
-                return Err(native_error());
-            }
-            if let Err(error) = db.change_launcher(change).await {
-                let _ = shell::sync_card(app, old.preferences);
-                return Err(storage_error(error));
-            }
-            return Ok(());
+            return configure_card(window, host, *value, *revision).await;
         }
         _ => {}
     }
     db.change_launcher(change).await.map_err(storage_error)
+}
+
+async fn configure_card(
+    window: &WebviewWindow,
+    host: &Host,
+    value: LauncherPreferences,
+    revision: u32,
+) -> Result<(), IpcError> {
+    if !value.valid() {
+        return Err(invalid());
+    }
+    let db = host.db.as_ref().ok_or_else(storage_unavailable)?;
+    let _guard = host.card_change.lock().await;
+    let old = db.launcher().await.map_err(storage_error)?;
+    if old.revision != revision {
+        return Err(storage_error(StorageError::Conflict));
+    }
+    let app = window.app_handle();
+    if shell::sync_card(app, value).is_err() {
+        let _ = shell::sync_card(app, old.preferences);
+        return Err(native_error());
+    }
+    if let Err(error) = db
+        .change_launcher(LauncherChange::Configure { value, revision })
+        .await
+    {
+        let _ = shell::sync_card(app, old.preferences);
+        return Err(storage_error(error));
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -515,6 +557,18 @@ pub fn card_action(
     }
     let result = match request.payload {
         CardAction::Open => shell::show_launcher(window.app_handle()),
+        CardAction::Command { id } => {
+            if host
+                .registry
+                .available(&id)
+                .and_then(|entry| entry.command)
+                .is_none()
+            {
+                return Reply::from_result(request.request_id, Err(invalid()));
+            }
+            shell::show_launcher(window.app_handle())
+                .and_then(|()| window.emit_to("launcher", "launcher:command", id))
+        }
         CardAction::Expand => shell::resize_card(&window, true),
         CardAction::Collapse => shell::resize_card(&window, false),
         CardAction::Move {
@@ -539,6 +593,73 @@ pub fn launcher_hide(
 }
 
 #[tauri::command]
+pub async fn command_execute(
+    window: WebviewWindow,
+    body: TauriRequest<'_>,
+    host: State<'_, Host>,
+) -> Result<Reply<()>, ()> {
+    let request: Request<CommandRequest> = validated_async!(window, LAUNCHER, body, host);
+    let result = async {
+        let action = host.registry.resolve_command(&request.payload)?;
+        dispatch_command(&window, &host, action).await?;
+        record_usage(&window, &host, request.payload.capability_id).await;
+        Ok(())
+    }
+    .await;
+    Ok(Reply::from_result(request.request_id, result))
+}
+
+async fn dispatch_command(
+    window: &WebviewWindow,
+    host: &Host,
+    action: HostAction,
+) -> Result<(), IpcError> {
+    let database = || host.db.as_ref().ok_or_else(storage_unavailable);
+    match action {
+        HostAction::Pause | HostAction::Resume => {
+            host.performance.control(if action == HostAction::Pause {
+                PerformanceAction::Pause
+            } else {
+                PerformanceAction::Resume
+            });
+            let _ = window.emit_to("main", "performance:updated", ());
+        }
+        HostAction::Interval(seconds) => {
+            let mut settings = database()?.overview_cards().await.map_err(storage_error)?;
+            settings.value.interval_seconds = seconds;
+            save_cards(host, settings.value, settings.revision).await?;
+            let _ = window.emit_to("main", "overview:changed", ());
+        }
+        HostAction::Theme(preset) => {
+            let db = database()?;
+            let current = db.appearance().await.map_err(storage_error)?;
+            let update = db
+                .save_appearance(current.apply_preset(preset))
+                .await
+                .map_err(storage_error)?;
+            publish_appearance(window, update);
+        }
+        HostAction::Card(visible) => {
+            let mut state = database()?.launcher().await.map_err(storage_error)?;
+            state.preferences.card_visible = visible;
+            configure_card(window, host, state.preferences, state.revision).await?;
+        }
+    }
+    Ok(())
+}
+
+// A failed history write must not cause the UI to retry an already applied action.
+async fn record_usage(window: &WebviewWindow, host: &Host, id: String) {
+    if let Some(db) = &host.db {
+        if let Err(error) = db.change_launcher(LauncherChange::Record { id }).await {
+            eprintln!("UniKit could not record usage: {error}");
+        }
+        // Publish committed preference changes even if recording usage failed.
+        notify_launcher(window);
+    }
+}
+
+#[tauri::command]
 pub async fn page_activate(
     window: WebviewWindow,
     body: TauriRequest<'_>,
@@ -554,6 +675,7 @@ pub async fn page_activate(
             window.hide().map_err(|_| native_error())?;
         }
         let opened = match target.kind {
+            CapabilityKind::Command => return Err(invalid()),
             CapabilityKind::Tool => tool_windows::open(window.app_handle(), target).await,
             CapabilityKind::Page => shell::show_main(window.app_handle()).and_then(|()| {
                 window.emit_to(
@@ -572,22 +694,8 @@ pub async fn page_activate(
             }
             return Err(native_error());
         }
-        if matches!(target.kind, CapabilityKind::Tool)
-            && let Some(db) = &host.db
-        {
-            match db
-                .change_launcher(LauncherChange::Record {
-                    id: target.id.to_owned(),
-                })
-                .await
-            {
-                Ok(()) => {
-                    for label in WINDOWS {
-                        let _ = window.emit_to(*label, "launcher:changed", ());
-                    }
-                }
-                Err(error) => eprintln!("UniKit could not record tool usage: {error}"),
-            }
+        if matches!(target.kind, CapabilityKind::Tool) {
+            record_usage(&window, &host, target.id.to_owned()).await;
         }
         Ok(())
     }

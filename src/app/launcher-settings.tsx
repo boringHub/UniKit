@@ -119,7 +119,7 @@ export function LauncherSettings() {
             {[5, 10, 20, 50].map((limit) => <option key={limit} value={limit}>{limit} 项</option>)}
           </select></label>
         </fieldset>
-        <p>智能排序综合收藏、使用次数和最近使用时间。只在本机记录打开的条目，不保存搜索词或工具内容。</p>
+        <p>智能排序综合收藏、使用次数和最近使用时间。仅在本机记录成功打开的条目和执行成功的命令，不保存搜索词、命令参数或工具内容。</p>
       </ContentSurface>
     </> : !error && <p role="status">正在读取启动器偏好…</p>}
   </div>;
