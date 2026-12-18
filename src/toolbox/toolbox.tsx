@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { host } from '../core/ipc/client';
+import { host, IpcFailure } from '../core/ipc/client';
+import { copyResult } from './copy-result';
 import { findCapabilities, toolCategoryTitles } from '../core/registry/registry';
 import { GlassSurface } from '../core/theme/theme';
 import { FavoriteButton, useLauncher } from '../core/launcher';
@@ -126,6 +127,9 @@ function Editor({ tool, draft, change, run, cancel }: EditorProps) {
   const input = useRef<HTMLTextAreaElement>(null);
   const output = useRef<HTMLTextAreaElement>(null);
   const [copyMessage, setCopyMessage] = useState('');
+  const copying = useRef<AbortController | null>(null);
+  const [copyPending, setCopyPending] = useState(false);
+  useEffect(() => () => copying.current?.abort(), []);
   const definition = toolDefinitions[tool.id]!;
   const mode = definition.modes.find((item) => item.id === draft.mode) ?? definition.modes[0];
   const result = draft.result?.ok ? draft.result.output : undefined;
@@ -139,24 +143,45 @@ function Editor({ tool, draft, change, run, cancel }: EditorProps) {
   const rawText = comparing || regex || mode.id === 'csv-to-json' || mode.id === 'md5' || mode.id === 'sha256';
   const flags = draft.regexFlags ?? defaultRegexFlags;
   const preview = draft.result?.ok ? draft.result.preview : undefined;
+  const summary = draft.result?.ok ? draft.result.summary : undefined;
+  const status = draft.running ? '正在本机处理…' : draft.cancelled ? '已取消处理。'
+    : result === '' ? '已完成，结果为空。' : draft.result?.ok ? '已完成。' : 'Ctrl+Enter 运行';
   const empty = !draft.input && !draft.secondInput;
 
-  function edit(next: string, nextMode = mode.id, secondInput?: string, diffOptions = draft.diffOptions) {
+  function resetCopy() {
+    copying.current?.abort();
+    copying.current = null;
+    setCopyPending(false);
     setCopyMessage('');
+  }
+
+  function edit(next: string, nextMode = mode.id, secondInput?: string, diffOptions = draft.diffOptions) {
+    resetCopy();
     change({ input: next, mode: nextMode, secondInput, diffOptions, running: false, regexFlags: draft.regexFlags });
   }
 
   function editRegex(pattern: string, regexFlags: string) {
-    setCopyMessage('');
+    resetCopy();
     change({ input: draft.input, mode: mode.id, secondInput: pattern, regexFlags, running: false });
   }
 
   async function copy() {
-    if (!result) return;
+    if (!result || copying.current) return;
+    const controller = new AbortController();
+    copying.current = controller;
+    setCopyPending(true);
+    setCopyMessage('正在复制…');
     try {
-      await navigator.clipboard.writeText(result);
-      setCopyMessage('已复制。');
-    } catch {
+      await copyResult(result, controller.signal);
+      if (!controller.signal.aborted) setCopyMessage('已复制。');
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const message = error instanceof IpcFailure ? error.message : '无法直接复制，请重试。';
+      if (!document.hasFocus() || (error instanceof IpcFailure &&
+        (error.code === 'INVALID_ARGUMENT' || error.code === 'PERMISSION_DENIED'))) {
+        setCopyMessage(message);
+        return;
+      }
       output.current?.focus();
       output.current?.select();
       const report = document.getElementById('toolbox-output');
@@ -164,12 +189,17 @@ function Editor({ tool, draft, change, run, cancel }: EditorProps) {
         report.focus();
         window.getSelection()?.selectAllChildren(report);
       }
-      setCopyMessage('无法直接复制，已选中输出；可按 Ctrl+C 复制。');
+      setCopyMessage(`${message}已选中输出，可按 Ctrl+C 复制。`);
+    } finally {
+      if (!controller.signal.aborted) {
+        copying.current = null;
+        setCopyPending(false);
+      }
     }
   }
 
   function execute() {
-    setCopyMessage('');
+    resetCopy();
     run();
   }
 
@@ -244,13 +274,12 @@ function Editor({ tool, draft, change, run, cancel }: EditorProps) {
       <div className="toolbox-pane toolbox-result">
         <div className="toolbox-pane-heading">{comparing ? <strong id="toolbox-report-title">比较结果</strong> : <label htmlFor="toolbox-output">{regex ? '匹配结果' : '输出'}</label>}
           {comparing && <p id="toolbox-hint">{mode.hint}</p>}
-          <button type="button" disabled={!result} onClick={() => void copy()}>复制结果</button>
+          <button type="button" disabled={!result || copyPending} aria-describedby="toolbox-status" onClick={() => void copy()}>复制结果</button>
         </div>
         {comparing ? result && <CompareReport output={result} />
           : <textarea id="toolbox-output" ref={output} readOnly spellCheck={false} value={result ?? ''}
             placeholder="结果将在这里显示" aria-describedby="toolbox-status" />}
-        <p id="toolbox-status" role="status">{copyMessage || (draft.running ? '正在本机处理…' : draft.cancelled ? '已取消处理。'
-          : result === '' ? '已完成，结果为空。' : draft.result?.ok ? draft.result.summary ?? '已完成。' : 'Ctrl+Enter 运行')}</p>
+        <p id="toolbox-status" role="status">{summary ? `${summary} ${copyMessage}` : copyMessage || status}</p>
       </div>
     </div>
     {preview && <DataPreview table={preview} />}
@@ -274,7 +303,7 @@ export function ToolEditor({ tool }: { tool: Capability }) {
         <path d="M12 2 4 5v6c0 5 3.2 8.5 8 11 4.8-2.5 8-6 8-11V5Z" />
         <path d="m8.5 11.5 2.5 2.5 4.5-5" />
       </svg>
-      本机离线处理 · 关闭此窗口即清除输入和结果
+      本机离线处理 · 关闭此窗口清除草稿，不清除系统剪贴板
     </p>
   </main>;
 }

@@ -66,6 +66,8 @@ export type ToolAppearance = { followGlobal: boolean, theme: LauncherTheme, acce
 
 export type ToolAppearanceSnapshot = { value: ToolAppearance, revision: number, };
 
+export type ToolCopy = { "action": "chunk", id: string, offset: number, total: number, text: string, } | { "action": "cancel", id: string, };
+
 export type LauncherSection = "all" | "favorites" | "recent";
 
 export type LauncherSort = "smart" | "frequent" | "recent";
@@ -206,3 +208,6 @@ export const themePresets = [
     "name": "极简白"
   }
 ] as const;
+
+export const copyChunkUnits = 131072;
+export const maxCopyUnits = 16777216;

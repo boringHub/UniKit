@@ -1,6 +1,6 @@
 {
   "identifier": "tool",
-  "description": "Built-in tool windows: local editor, appearance and own window controls",
+  "description": "Built-in tool windows: local editor, write-only result copy, appearance and own window controls",
   "windows": ["tool-*"],
   "permissions": [
     "core:event:allow-listen",
@@ -14,6 +14,7 @@
     "allow-settings-get",
     "allow-tool-appearance-get",
     "allow-tool-window-info",
+    "allow-tool-copy-result",
     "allow-tool-window-pin"
   ]
 }

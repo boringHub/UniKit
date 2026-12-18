@@ -3,7 +3,7 @@ import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type {
   AppearancePatch, AppearanceSnapshot, ComputerOverview, ErrorCode, OverviewCardPatch, OverviewCardSettings,
-  Capability, CardAction, CommandRequest, LauncherChange, LauncherSnapshot, ToolAppearanceSnapshot,
+  Capability, CardAction, CommandRequest, LauncherChange, LauncherSnapshot, ToolAppearanceSnapshot, ToolCopy,
   PageActivation, PerformanceAction, PerformanceSample, PerformanceSnapshot, RegistrySnapshot, Reply, Request, ShellStatus,
 } from '../../shared/generated/ipc';
 
@@ -58,6 +58,7 @@ export const host = {
   getAppearance: () => invokeHost<AppearanceSnapshot>('settings_get', {}),
   saveAppearance: (payload: AppearancePatch) => invokeHost<AppearanceSnapshot, AppearancePatch>('settings_patch', payload),
   toolInfo: () => invokeHost<[Capability, boolean]>('tool_window_info', {}),
+  copyResult: (payload: ToolCopy) => invokeHost<void, ToolCopy>('tool_copy_result', payload),
   pinTool: (pinned: boolean) => invokeHost<void, boolean>('tool_window_pin', pinned),
   toolAppearance: () => invokeHost<ToolAppearanceSnapshot>('tool_appearance_get', {}),
   saveToolAppearance: (payload: ToolAppearanceSnapshot) => invokeHost<ToolAppearanceSnapshot, ToolAppearanceSnapshot>('tool_appearance_save', payload),

@@ -1,3 +1,4 @@
+mod clipboard;
 mod commands;
 mod shell;
 mod tool_windows;
@@ -19,6 +20,8 @@ struct Host {
     card_change: tokio::sync::Mutex<()>,
     overview_change: tokio::sync::Mutex<()>,
     tool_change: tokio::sync::Mutex<()>,
+    copy_change: tokio::sync::Mutex<()>,
+    copy_buffer: Mutex<crate::core::clipboard::CopyBuffer>,
     initial_position: Option<crate::core::launcher::CardPosition>,
     move_sequence: AtomicU32,
     active_id: AtomicU32,
@@ -75,6 +78,7 @@ pub fn run() {
             commands::page_activate,
             commands::command_execute,
             commands::tool_window_info,
+            commands::tool_copy_result,
             commands::tool_window_pin,
             commands::tool_appearance_get,
             commands::tool_appearance_save,

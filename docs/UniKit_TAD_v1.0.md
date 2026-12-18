@@ -144,6 +144,7 @@ type Event<T> = {
 | card_action | open / expand / collapse / `{ command: { id } }` 仅常驻卡片可用；命令只唤出启动器并发送 `launcher:command`，不执行；move 按物理像素增量移动请求窗口自身，限制在工作区 → 空 | card、launcher（仅 move） |
 | page_activate | capabilityId → 页面唤起 main 并发送 `page:activate`；工具创建或唤回独立窗口 | main、launcher、card |
 | tool_window_info | 空请求 → 当前工具的 [Capability, pinned] | tool-* |
+| tool_copy_result | `chunk`（id、offset、total、text）或 `cancel`（id）→ 空；末块写入成功后才返回成功 | Registry 认可的 tool-*，发送内容须在前台 |
 | tool_window_pin | 布尔值 → 切换并保存本窗口置顶状态 | tool-* |
 | tool_appearance_get | 空请求 → 工具弹窗共享的 value、revision | main、tool-* |
 | tool_appearance_save | value、revision → 新快照；成功后向工具窗口发送 `tools:appearance` | main |
@@ -182,7 +183,7 @@ jobId 与 ownerWindow、hostEpoch 绑定。job_status 返回阶段、进度、�
 
 ### 5.3 Registry 与执行
 
-M0 注册可导航的内置页面壳。Rust Registry 通过 `registry_snapshot` 给出有序的 `navigationGroups` 和页面条目上的 `navigationGroup`，React 按此投影为树状导航，Launcher 使用同一组页面条目搜索并提交 `page_activate`。Rust 复核能力 ID 后向主窗口发送 `page:activate`。请求处理器在解码业务 DTO 前检查来源窗口、版本及 8 KiB 接收体大小，各窗口分别声明命令权限。异步命令执行计划及通用事件信封由后续阶段接入。
+M0 注册可导航的内置页面壳。Rust Registry 通过 `registry_snapshot` 给出有序的 `navigationGroups` 和页面条目上的 `navigationGroup`，React 按此投影为树状导航，Launcher 使用同一组页面条目搜索并提交 `page_activate`。Rust 复核能力 ID 后向主窗口发送 `page:activate`。各窗口分别声明命令权限。请求处理器复核来源和版本，在解码业务 DTO 前按 JSON 序列化字节数检查接收体，默认 8 KiB，仅 `tool_copy_result` 放宽至 1 MiB。异步命令执行计划及通用事件信封由后续阶段接入。
 
 M1 快照中内置命令为 `kind: command`、`execution: hostCommand`，无导航路由。`command.choices` 仅暴露选项 value 和 label，空数组表示无参数；非命令的 `command` 为 null。`page_activate` 和主窗口的 `record` 不接受命令。Rust 在 `command_execute` 中校验 hostEpoch 与 Registry revision，重新查找当前能力并匹配固定选项，过期、未知或参数不符时拒绝，不执行搜索文本。执行成功才由宿主更新最近使用，历史写入失败不重试原操作。
 
@@ -192,7 +193,11 @@ M1 快照中内置命令为 `kind: command`、`execution: hostCommand`，无导�
 
 仅点击主题预设（含重选）传 `applyToAll: true`，在同一事务内恢复各窗口跟随。提交后额外用 `launcher:changed` 通知 main、launcher、card 重新读取偏好，向已打开的工具发送 `tools:appearance` 快照，刷新主窗口的工具外观缓存，不重建窗口或编辑器。全局和独立外观共用 10%、25%、50%、75%、100% 五档不透明度按钮及 1% 步长滑条，只有精确匹配时高亮对应档位。点选不透明度不修改跟随关系。
 
-M2 内置工具以 `kind: tool`、`execution: navigate`、`toolCategory` 注册在同一快照，投影为工具箱卡片和 Launcher 结果，不进入侧栏树。工具箱、Launcher 和桌面卡片只提交能力 ID。Rust 校验后串行检查并创建窗口，已有窗口则还原并聚焦，不唤起主窗口或切换其页面。新窗口加载本地 `index.html?window=tool`，不挂载主窗口路由或启动器数据源。每个窗口只在内存保存自身输入、操作与结果；各次运行使用同源打包的独立 Worker，任务完成、取消、超时或失败时销毁 Worker。工具内容不经 IPC，不加入最近使用记录。
+M2 内置工具以 `kind: tool`、`execution: navigate`、`toolCategory` 注册在同一快照，投影为工具箱卡片和 Launcher 结果，不进入侧栏树。工具箱、Launcher 和桌面卡片只提交能力 ID。Rust 校验后串行检查并创建窗口，已有窗口则还原并聚焦，不唤起主窗口或切换其页面。新窗口加载本地 `index.html?window=tool`，不挂载主窗口路由或启动器数据源。每个窗口只在内存保存自身输入、操作与结果；各次运行使用同源打包的独立 Worker，任务完成、取消、超时或失败时销毁 Worker。除用户主动复制输出外，工具内容不经宿主 IPC，不加入最近使用记录。
+
+点击「复制结果」时客户端生成传输 ID，逐次等待 `tool_copy_result` 确认。`offset` 从 0 开始，`total` 固定，均以 UTF-16 码元计。每块上限 131,072 码元，非末块仅在代理对边界可少发一个码元；总量上限 16,777,216 码元。拒绝空结果、NUL、无效 Unicode、超限、乱序或不完整的内容。全应用只允许一项传输，绑定窗口标签和传输 ID。编辑、重跑或卸载时前端停止发送并尝试取消；宿主在失焦、窗口销毁、匹配的取消请求或首块起 10 秒超时后丢弃未完成的内容。
+
+Rust 在接收文本和发布前检查前台窗口。收齐后准备以 NUL 结尾的 `CF_UNICODETEXT`，保留原换行，在阻塞线程中通过 Win32 写入。无读取命令，不记录或广播正文，不向插件开放。剪贴板忙时保留结果，前台可选中输出后用 `Ctrl+C`；内容无法完整表示时提示原因，不复制截断的前缀。窗口关闭不回收已交给 Windows 的内容。
 
 `builtin.toolbox.sql` 仅向 Worker 提交文本和选定的方言，按固定映射使用本地 `sql-formatter`，不增加 SQLite、网络或数据库执行权限。`builtin.toolbox.diff` 复用双输入草稿，额外保存统一换行与忽略空白选项。每侧分别检查 UTF-8 字节数，按行切分或用 `Intl.Segmenter` 分词，再用 `diff` 比较；差异搜索预算 3 秒，Worker 总时限仍为 10 秒。仅报告变更，按词列号按 Unicode 码点计，从 1 开始。超过 500 条变化时显示完整纯文本，避免逐条创建大量 DOM 节点。
 

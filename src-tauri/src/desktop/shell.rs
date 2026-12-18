@@ -73,6 +73,8 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         card_change: tokio::sync::Mutex::new(()),
         overview_change: tokio::sync::Mutex::new(()),
         tool_change: tokio::sync::Mutex::new(()),
+        copy_change: tokio::sync::Mutex::new(()),
+        copy_buffer: Mutex::default(),
         initial_position,
         move_sequence: AtomicU32::new(0),
         active_id: AtomicU32::new(active_id),
@@ -299,6 +301,13 @@ pub fn show_launcher(app: &AppHandle) -> tauri::Result<()> {
 }
 
 pub fn window_event(window: &Window, event: &WindowEvent) {
+    if matches!(event, WindowEvent::Destroyed | WindowEvent::Focused(false))
+        && window.label().starts_with("tool-")
+        && let Some(host) = window.try_state::<Host>()
+        && let Ok(mut buffer) = host.copy_buffer.lock()
+    {
+        buffer.discard(window.label());
+    }
     if window.label() == "main"
         && matches!(event, WindowEvent::Resized(_) | WindowEvent::Focused(true))
         && let Some(host) = window.try_state::<Host>()

@@ -1,6 +1,6 @@
 use std::{fs, path::Path};
 use ts_rs::TS;
-use unikit::core::{commands::*, ipc::*, launcher::*, registry::*, tools::*};
+use unikit::core::{clipboard::*, commands::*, ipc::*, launcher::*, registry::*, tools::*};
 
 #[test]
 fn generated_ipc_types_match() {
@@ -38,6 +38,7 @@ fn generated_ipc_types_match() {
         LauncherMaterial::decl(),
         ToolAppearance::decl(),
         ToolAppearanceSnapshot::decl(),
+        ToolCopy::decl(),
         LauncherSection::decl(),
         LauncherSort::decl(),
         LauncherPreferences::decl(),
@@ -88,6 +89,9 @@ fn generated_ipc_types_match() {
 {}
 
 export const themePresets = {} as const;
+
+export const copyChunkUnits = {CHUNK_UNITS};
+export const maxCopyUnits = {MAX_UNITS};
 ",
         decls
             .into_iter()

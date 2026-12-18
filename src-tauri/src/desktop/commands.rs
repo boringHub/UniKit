@@ -1,6 +1,7 @@
-use super::{Host, shell, tool_windows};
+use super::{Host, clipboard, shell, tool_windows};
 use crate::{
     core::{
+        clipboard::{COPY_TIMEOUT, CopyStep, ToolCopy},
         commands::{CommandRequest, HostAction},
         ipc::*,
         launcher::{CardAction, LauncherChange, LauncherPreferences, LauncherSnapshot},
@@ -9,9 +10,10 @@ use crate::{
     },
     storage::{AppearanceUpdate, SCHEMA_VERSION, StorageError},
 };
-use serde::de::DeserializeOwned;
+use serde::{Deserialize, de::DeserializeOwned};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Instant;
 use tauri::{
     Emitter, Manager, State, WebviewWindow,
     ipc::{InvokeBody, Request as TauriRequest},
@@ -19,6 +21,7 @@ use tauri::{
 use tauri_plugin_global_shortcut::GlobalShortcutExt;
 
 const MAX_BODY: usize = 8 * 1024;
+const MAX_COPY_BODY: usize = 1024 * 1024;
 const MAIN: &[&str] = &["main"];
 const LAUNCHER: &[&str] = &["launcher"];
 const BOTH: &[&str] = &["main", "launcher"];
@@ -57,6 +60,51 @@ fn request<T: DeserializeOwned>(
     raw: TauriRequest<'_>,
     host: &Host,
 ) -> Result<Request<T>, Reply<()>> {
+    bounded_request(window, allowed, raw, host, MAX_BODY)
+}
+
+// Count the wire representation without allocating a second copy of the body.
+struct Budget(usize);
+
+impl std::io::Write for Budget {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0 = self
+            .0
+            .checked_sub(bytes.len())
+            .ok_or(std::io::ErrorKind::InvalidData)?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn counts_escaped_json_bytes_and_limits_the_copy_exception() {
+    use crate::core::clipboard::CHUNK_UNITS;
+    let exact = "x".repeat(MAX_BODY - 2);
+    assert!(serde_json::to_writer(Budget(MAX_BODY), &exact).is_ok());
+    assert!(serde_json::to_writer(Budget(MAX_BODY), &format!("{exact}x")).is_err());
+    let escaped = serde_json::json!({
+        "apiVersion": 1, "requestId": "test",
+        "payload": { "action": "chunk", "id": "a", "offset": 0,
+            "total": CHUNK_UNITS, "text": "\u{1}".repeat(CHUNK_UNITS) }
+    });
+    assert!(serde_json::to_writer(Budget(MAX_BODY), &escaped).is_err());
+    assert!(serde_json::to_writer(Budget(MAX_COPY_BODY), &escaped).is_ok());
+    assert!(
+        serde_json::to_writer(Budget(MAX_COPY_BODY), &"\u{1}".repeat(2 * CHUNK_UNITS)).is_err()
+    );
+}
+
+fn bounded_request<T: DeserializeOwned>(
+    window: &WebviewWindow,
+    allowed: &[&str],
+    raw: TauriRequest<'_>,
+    host: &Host,
+    max_body: usize,
+) -> Result<Request<T>, Reply<()>> {
     let InvokeBody::Json(value) = raw.body() else {
         return Err(Reply::from_result(String::new(), Err(invalid())));
     };
@@ -83,11 +131,10 @@ fn request<T: DeserializeOwned>(
             false,
         )));
     }
-    let bytes = serde_json::to_vec(value).map_err(|_| error(invalid()))?;
-    if id.is_empty() || bytes.len() > MAX_BODY {
+    if id.is_empty() || serde_json::to_writer(Budget(max_body), value).is_err() {
         return Err(error(invalid()));
     }
-    let request: Request<T> = serde_json::from_slice(&bytes).map_err(|_| error(invalid()))?;
+    let request: Request<T> = Request::deserialize(value).map_err(|_| error(invalid()))?;
     if request.api_version != 1 {
         return Err(error(invalid()));
     }
@@ -348,6 +395,57 @@ pub async fn tool_appearance_save(
     if let Ok(snapshot) = &result {
         notify_tools(&window, "tools:appearance", snapshot);
     }
+    Ok(Reply::from_result(request.request_id, result))
+}
+
+#[tauri::command]
+pub async fn tool_copy_result(
+    window: WebviewWindow,
+    body: TauriRequest<'_>,
+    host: State<'_, Host>,
+) -> Result<Reply<()>, ()> {
+    let request: Request<ToolCopy> =
+        match bounded_request(&window, &[TOOL], body, &host, MAX_COPY_BODY) {
+            Ok(request) => request,
+            Err(Reply::Failure(failure)) => return Ok(Reply::Failure(failure)),
+            Err(Reply::Success(_)) => unreachable!(),
+        };
+    let result = async {
+        // Do not queue another write behind an in-flight native publication.
+        // Window events can still discard pending content without waiting on Win32.
+        let _guard = host.copy_change.try_lock().map_err(|_| {
+            IpcError::new(ErrorCode::Conflict, "正在复制其他结果，请稍后重试。", true)
+        })?;
+        if !matches!(request.payload, ToolCopy::Cancel { .. }) {
+            clipboard::foreground(&window)?;
+        }
+        let step = host
+            .copy_buffer
+            .lock()
+            .map_err(|_| native_error())?
+            .accept(window.label(), request.payload, Instant::now())?;
+        match step {
+            CopyStep::Started => {
+                let app = window.app_handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(COPY_TIMEOUT).await;
+                    if let Some(host) = app.try_state::<Host>()
+                        && let Ok(mut buffer) = host.copy_buffer.lock()
+                    {
+                        buffer.expire(Instant::now());
+                    }
+                });
+            }
+            CopyStep::Ready(units) => {
+                tauri::async_runtime::spawn_blocking(move || clipboard::write(&window, &units))
+                    .await
+                    .map_err(|_| native_error())??;
+            }
+            CopyStep::Pending | CopyStep::Cancelled => {}
+        }
+        Ok(())
+    }
+    .await;
     Ok(Reply::from_result(request.request_id, result))
 }
 

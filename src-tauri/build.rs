@@ -21,6 +21,7 @@ fn main() {
             "page_activate",
             "command_execute",
             "tool_window_info",
+            "tool_copy_result",
             "tool_window_pin",
             "tool_appearance_get",
             "tool_appearance_save",
