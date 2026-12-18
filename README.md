@@ -1,4 +1,4 @@
-# UniKit
+# <img src="src-tauri/icons/icon.png" alt="" width="48" height="48" align="center" /> UniKit
 
 本地优先、可通过插件扩展的 Windows 桌面效率工作台，集中提供系统信息、实用工具、快捷命令和可选 AI。界面采用苹果 iOS Liquid Glass 风格的 Windows 适配。
 
@@ -39,6 +39,8 @@ Rust + Tauri 2 + React + TypeScript + SQLite / rusqlite。Rust 负责权限、�
 pnpm install --frozen-lockfile
 pnpm tauri dev
 ```
+
+应用图标的[矢量源文件](src-tauri/icons/unikit.svg)修改后，在已安装 Pillow 的 Python 环境中运行 `python scripts/create_app_icon.py`，即可同步生成 README、窗口标题栏和 Windows 打包所用的 PNG 与 ICO。
 
 运行 `pnpm tauri build` 可生成 Windows 可执行文件和 NSIS 安装包。默认输出目录为 `src-tauri/target/release`，安装包位于其 `bundle/nsis` 子目录。
 

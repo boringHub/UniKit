@@ -78,7 +78,12 @@ kbd { display: inline-block; padding: .1em .35em; border: 1px solid var(--line);
   user-select: none;
 }
 .title-bar-drag { display: flex; flex: 1; align-items: center; gap: .6rem; padding-inline: 1rem; font-size: .875rem; font-weight: 650; }
-.brand-mark { width: 1rem; height: 1rem; border: .15rem solid var(--accent); border-radius: .3rem; transform: rotate(-8deg); }
+.brand-mark {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  background: url('../../src-tauri/icons/icon.png') center / contain no-repeat;
+}
 .title-bar-controls { display: flex; flex: 0 0 auto; padding-inline-end: .25rem; }
 .window-button { display: grid; place-items: center; min-width: 2.875rem; padding: 0; border: 0; border-radius: 0; background: transparent; }
 .window-button:focus-visible { outline-offset: -4px; }

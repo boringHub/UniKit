@@ -1,16 +1,34 @@
-"""Regenerate the UniKit application icon using Pillow."""
+"""Render the UniKit vector master using the project's Tauri CLI and Pillow."""
+
 from pathlib import Path
+from shutil import which
+from subprocess import run
+from tempfile import TemporaryDirectory
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 
-folder = Path(__file__).resolve().parents[1] / "src-tauri" / "icons"
-folder.mkdir(parents=True, exist_ok=True)
-image = Image.new("RGBA", (512, 512))
-draw = ImageDraw.Draw(image)
-draw.rounded_rectangle((24, 24, 488, 488), radius=116, fill="#005fcc")
-draw.rounded_rectangle((126, 126, 386, 386), radius=75, outline="white", width=36)
-draw.rounded_rectangle((217, 210, 295, 302), radius=23, fill="#bad9ff")
-icon = image.resize((256, 256), Image.Resampling.LANCZOS)
-icon.save(folder / "icon.png")
-icon.save(folder / "icon.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+ROOT = Path(__file__).resolve().parents[1]
+ICONS = ROOT / "src-tauri" / "icons"
+SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
+
+
+def main() -> None:
+    pnpm = which("pnpm")
+    if not pnpm:
+        raise SystemExit("pnpm is required to run the project's Tauri CLI.")
+
+    # Render once at 4x the largest Windows icon, then filter each size directly.
+    with TemporaryDirectory() as temp:
+        run(
+            [pnpm, "tauri", "icon", ICONS / "unikit.svg", "--png", "1024", "-o", temp],
+            cwd=ROOT,
+            check=True,
+        )
+        with Image.open(Path(temp) / "1024x1024.png") as master:
+            master.resize((512, 512), Image.Resampling.LANCZOS).save(ICONS / "icon.png")
+            master.save(ICONS / "icon.ico", sizes=[(size, size) for size in SIZES])
+
+
+if __name__ == "__main__":
+    main()

@@ -29,15 +29,7 @@
 .main-window { --gutter: max(.85rem, var(--space)); }
 .main-window .title-bar { min-height: 3.75rem; }
 .main-window .title-bar-drag { font-size: 1.08rem; font-weight: 700; }
-.main-window .brand-mark {
-  width: 1.85rem; height: 1.85rem; display: grid; place-items: center; border: none; border-radius: .61rem;
-  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 70%, white), var(--accent) 70%);
-  transform: none; box-shadow: inset 0 1px 1px #ffffff50, 0 2px 5px #081f4220;
-}
-.main-window .brand-mark::before {
-  content: ''; width: .73rem; height: .82rem; border: .14rem solid var(--on-accent); border-top: 0;
-  border-radius: 0 0 .5rem .5rem;
-}
+.main-window .title-bar .brand-mark { width: 2rem; height: 2rem; }
 .main-window .workspace-sidebar { padding: .2rem 0 var(--space) var(--gutter); }
 .main-window .workspace-main { gap: var(--space); padding: .2rem var(--gutter) var(--space); }
 .main-window .sidebar { padding: .55rem; border: 1px solid color-mix(in srgb, var(--panel) 55%, var(--line)); }

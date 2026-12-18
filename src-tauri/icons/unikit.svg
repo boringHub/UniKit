@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 256 256">
+  <title>UniKit</title>
+  <defs>
+    <path id="tile" d="M128 4C174 4 197 4 214 13Q233 23 243 42C252 59 252 82 252 128S252 197 243 214Q233 233 214 243C197 252 174 252 128 252S59 252 42 243Q23 233 13 214C4 197 4 174 4 128S4 59 13 42Q23 23 42 13C59 4 82 4 128 4Z"/>
+    <linearGradient id="cobalt" x2=".7" y2="1">
+      <stop stop-color="#1f89ff"/>
+      <stop offset=".47" stop-color="#1259ec"/>
+      <stop offset="1" stop-color="#1c22c2"/>
+    </linearGradient>
+    <radialGradient id="light" cx=".2" cy="-.12" r=".72">
+      <stop stop-color="#91f5ff" stop-opacity=".88"/>
+      <stop offset="1" stop-color="#5cdfff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="refraction" cx=".06" cy="1.08" r=".72">
+      <stop stop-color="#35f6ff"/>
+      <stop offset=".58" stop-color="#059cff" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#007aff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x2=".4" y2="1">
+      <stop stop-color="#edffff" stop-opacity=".82"/>
+      <stop offset=".36" stop-color="#baefff" stop-opacity=".08"/>
+      <stop offset=".82" stop-color="#80dfff" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#8bffff" stop-opacity=".55"/>
+    </linearGradient>
+    <linearGradient id="porcelain" x1=".4" x2=".66" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".55" stop-color="#f7fcff"/>
+      <stop offset="1" stop-color="#b8dcff"/>
+    </linearGradient>
+    <linearGradient id="mint" x1=".2" x2=".7" y2="1">
+      <stop stop-color="#baffea"/>
+      <stop offset=".44" stop-color="#65ffdf"/>
+      <stop offset="1" stop-color="#21e1ca"/>
+    </linearGradient>
+    <filter id="shadow" x="-40%" y="-40%" width="180%" height="200%">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+    <path id="dock" d="M52 63Q52 50 65 50H83Q96 50 96 63V128C96 150 107 162 128 162S160 150 160 128V122Q160 111 171 111H193Q204 111 204 122V129C204 177 175 205 128 205S52 177 52 129Z"/>
+    <rect id="module" x="160" y="50" width="44" height="44" rx="13"/>
+    <linearGradient id="sheen" x1=".3" y1="0" x2=".65" y2=".85">
+      <stop stop-color="#8dffff" stop-opacity=".26"/>
+      <stop offset="1" stop-color="#519eff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="fold" x1=".85" y1=".2" x2=".45" y2="1">
+      <stop stop-color="#fff" stop-opacity=".88"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="surface"><use xlink:href="#tile"/></clipPath>
+    <clipPath id="letter"><use xlink:href="#dock"/></clipPath>
+  </defs>
+
+  <use xlink:href="#tile" fill="url(#cobalt)"/>
+  <use xlink:href="#tile" fill="url(#light)"/>
+  <use xlink:href="#tile" fill="url(#refraction)"/>
+  <path d="M0 186C58 136 163 172 256 62V256H0Z" fill="url(#sheen)" clip-path="url(#surface)"/>
+  <use xlink:href="#tile" transform="translate(1.5 1.5) scale(.9883)" fill="none" stroke="url(#rim)" stroke-width="2"/>
+
+  <g fill="#00167b" opacity=".42" transform="translate(0 7)" filter="url(#shadow)">
+    <use xlink:href="#dock"/>
+    <use xlink:href="#module"/>
+  </g>
+  <use xlink:href="#dock" y="3" fill="#93c8ff"/>
+  <use xlink:href="#dock" fill="url(#porcelain)" stroke="url(#rim)" stroke-width="1.5"/>
+  <path d="M84 205C127 139 176 199 207 110V210H84Z" fill="url(#fold)" clip-path="url(#letter)"/>
+  <use xlink:href="#module" y="3" fill="#0abebf"/>
+  <use xlink:href="#module" fill="url(#mint)" stroke="url(#rim)" stroke-width="1.5"/>
+</svg>
