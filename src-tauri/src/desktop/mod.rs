@@ -2,9 +2,9 @@ mod commands;
 mod shell;
 mod tool_windows;
 
-use crate::{collectors::PerformanceMonitor, core::registry::Registry, storage::Database};
+use crate::{collectors::Sampler, core::registry::Registry, storage::Database};
 use std::sync::{
-    Arc, Mutex,
+    Mutex,
     atomic::{AtomicBool, AtomicU32},
 };
 use tauri::{Manager, RunEvent};
@@ -13,7 +13,7 @@ use tauri_plugin_global_shortcut::{Shortcut, ShortcutState};
 struct Host {
     db: Option<Database>,
     registry: Registry,
-    performance: Arc<Mutex<PerformanceMonitor>>,
+    performance: Sampler,
     shortcut: Mutex<ShortcutStatus>,
     shortcut_change: tokio::sync::Mutex<()>,
     card_change: tokio::sync::Mutex<()>,
@@ -59,6 +59,7 @@ pub fn run() {
             commands::registry_snapshot,
             commands::computer_overview,
             commands::performance_sample,
+            commands::performance_control,
             commands::performance_analysis,
             commands::overview_cards_get,
             commands::overview_cards_save,
@@ -85,6 +86,7 @@ pub fn run() {
             {
                 host.exiting
                     .store(true, std::sync::atomic::Ordering::Release);
+                host.performance.stop();
             }
         }),
         Err(error) => {

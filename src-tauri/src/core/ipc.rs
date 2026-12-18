@@ -263,7 +263,7 @@ impl Default for OverviewCards {
                     CardSize::Small
                 },
             }),
-            interval_seconds: 5,
+            interval_seconds: 1,
         }
     }
 }
@@ -394,10 +394,20 @@ pub struct MemoryDetails {
 }
 
 #[derive(Debug, Deserialize, TS)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SampleOptions {
-    pub interval_seconds: u8,
-    pub gpu: bool,
+#[serde(rename_all = "camelCase")]
+pub enum PerformanceAction {
+    Foreground,
+    Background,
+    Pause,
+    Resume,
+    Refresh,
+}
+
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct PerformanceSnapshot {
+    pub paused: bool,
+    pub sample: Option<PerformanceSample>,
 }
 
 pub fn valid_interval(seconds: u8) -> bool {

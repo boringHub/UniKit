@@ -4,7 +4,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import type {
   AppearancePatch, AppearanceSnapshot, ComputerOverview, ErrorCode, OverviewCardPatch, OverviewCardSettings,
   Capability, CardAction, LauncherChange, LauncherSnapshot, ToolAppearanceSnapshot,
-  PageActivation, PerformanceSample, RegistrySnapshot, Reply, Request, SampleOptions, ShellStatus,
+  PageActivation, PerformanceAction, PerformanceSample, PerformanceSnapshot, RegistrySnapshot, Reply, Request, ShellStatus,
 } from '../../shared/generated/ipc';
 
 export { isTauri };
@@ -48,7 +48,9 @@ async function invokeHost<T, Payload = Record<string, never>>(command: string, p
 export const host = {
   registry: () => invokeHost<RegistrySnapshot>('registry_snapshot', {}),
   computerOverview: () => invokeHost<ComputerOverview>('computer_overview', {}),
-  performanceSample: (options: SampleOptions) => invokeHost<PerformanceSample | null, SampleOptions>('performance_sample', options),
+  performanceSample: () => invokeHost<PerformanceSnapshot>('performance_sample', {}),
+  performanceControl: (action: PerformanceAction) => invokeHost<void, PerformanceAction>('performance_control', action),
+  onPerformance: (refresh: () => void) => getCurrentWebviewWindow().listen('performance:updated', refresh),
   performanceAnalysis: () => invokeHost<PerformanceSample | null>('performance_analysis', {}),
   overviewCards: () => invokeHost<OverviewCardSettings>('overview_cards_get', {}),
   saveOverviewCards: (payload: OverviewCardPatch) => invokeHost<OverviewCardSettings, OverviewCardPatch>('overview_cards_save', payload),

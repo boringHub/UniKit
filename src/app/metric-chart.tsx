@@ -1,6 +1,6 @@
 import { useId, useState, type PointerEvent } from 'react';
 import type { CardId, PerformancePoint } from '../shared/generated/ipc';
-import { trendHeight, trendSegments, trendWidth } from './overview-trend';
+import { layoutTrend, trendHeight, trendSegments, trendWidth } from './overview-trend';
 
 export const digits = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 1 });
 export const wallTime = new Intl.DateTimeFormat('zh-CN', { timeStyle: 'medium', hourCycle: 'h23' });
@@ -31,24 +31,24 @@ export const series: Record<Metric, Series[]> = {
   ],
 };
 
-export function MetricChart({ metric, history, sampledAt, minutes = 1 }: {
+export function MetricChart({ metric, history, sampledAt, minutes }: {
   metric: Metric; history: PerformancePoint[]; sampledAt: number; minutes?: number;
 }) {
-  const windowMs = minutes * 60_000;
-  const period = minutes === 1 ? '最近 60 秒' : `最近 ${minutes} 分钟`;
+  const period = minutes === undefined || minutes === 1 ? '最近 60 秒' : `最近 ${minutes} 分钟`;
   const gradient = useId();
   const [cursor, setCursor] = useState<number | null>(null);
   const lines = series[metric];
   const percent = lines.length === 1;
-  const values = lines.map(({ select }) => history.map((point) => ({ ageMs: point.ageMs, value: select(point) })));
-  const ceiling = percent ? 100 : Math.max(1, ...values.flatMap((points) => points.map(({ value }) => value ?? 0)));
-  const hasValues = values.some((points) => points.some(({ value }) => value !== null));
-  const index = cursor === null ? history.length - 1 : Math.min(cursor, history.length - 1);
-  const point = history[index];
+  const points = layoutTrend(history.map((sample) => ({
+    ageMs: sample.ageMs, values: lines.map(({ select }) => select(sample)),
+  })), minutes === undefined ? undefined : minutes * 60_000);
+  const ceiling = percent ? 100 : Math.max(1, ...points.flatMap(({ values }) => values.map((value) => value ?? 0)));
+  const hasValues = points.length > 0;
+  const index = cursor === null ? points.length - 1 : Math.min(cursor, points.length - 1);
+  const point = points[index];
   const selected = cursor !== null && point;
-  const horizontal = point && 2 + (1 - point.ageMs / windowMs) * (trendWidth - 4);
-  const description = point && lines.map(({ label, select }) => {
-    const reading = select(point);
+  const description = point && lines.map(({ label }, line) => {
+    const reading = point.values[line];
     return `${label} ${reading == null ? '—' : percent ? digits.format(reading) + '%' : formatRate(reading)}`;
   }).join(' · ');
   const timestamp = point && wallTime.format(sampledAt - point.ageMs);
@@ -56,9 +56,9 @@ export function MetricChart({ metric, history, sampledAt, minutes = 1 }: {
   function selectAtPointer(event: PointerEvent<HTMLDivElement>) {
     if (!hasValues) return;
     const bounds = event.currentTarget.getBoundingClientRect();
-    const age = (1 - (event.clientX - bounds.left) / bounds.width) * windowMs;
-    setCursor(history.reduce((best, item, position) =>
-      Math.abs(item.ageMs - age) < Math.abs(history[best].ageMs - age) ? position : best, 0));
+    const x = (event.clientX - bounds.left) / bounds.width * trendWidth;
+    setCursor(points.reduce((best, item, position) =>
+      Math.abs(item.x - x) < Math.abs(points[best].x - x) ? position : best, 0));
   }
 
   return <figure className="overview-trend">
@@ -71,8 +71,8 @@ export function MetricChart({ metric, history, sampledAt, minutes = 1 }: {
         </linearGradient></defs>
         {[2, trendHeight / 2, trendHeight - 2].map((position) => <line key={position}
           className="trend-grid" x1="0" x2={trendWidth} y1={position} y2={position} />)}
-        {values.map((points, line) => <g className={line === 0 ? 'trend-primary' : 'trend-secondary'} key={lines[line].label}>
-          {trendSegments(points, ceiling, windowMs).map((segment) => {
+        {lines.map(({ label }, line) => <g className={line === 0 ? 'trend-primary' : 'trend-secondary'} key={label}>
+          {trendSegments(points, line, ceiling).map((segment) => {
             const [start, vertical] = segment[0];
             const end = segment[segment.length - 1][0];
             const path = segment.map((pair) => pair.join(',')).join(' ');
@@ -82,9 +82,9 @@ export function MetricChart({ metric, history, sampledAt, minutes = 1 }: {
             </g>;
           })}
         </g>)}
-        {selected && <line className="chart-cursor" x1={horizontal} x2={horizontal} y1="0" y2={trendHeight}/>}
+        {selected && <line className="chart-cursor" x1={point.x} x2={point.x} y1="0" y2={trendHeight}/>}
       </svg>
-      {hasValues ? <input type="range" min={0} max={history.length - 1} value={index}
+      {hasValues ? <input type="range" min={0} max={points.length - 1} value={index}
         aria-label={lines.map(({ label }) => label).join('、') + period + '读数'} aria-valuetext={`${timestamp} ${description}`}
         onFocus={() => setCursor(index)} onBlur={() => setCursor(null)}
         onKeyDown={(event) => {

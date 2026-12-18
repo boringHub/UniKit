@@ -11,7 +11,7 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU32, Ordering},
 };
 use tauri::{
-    App, AppHandle, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow,
+    App, AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, Window, WindowEvent,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -23,23 +23,26 @@ const CARD_HEIGHT: f64 = 60.0;
 
 pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let root = app.path().app_local_data_dir()?;
-    let (db, requested, preferences, initial_position) = match Database::start(&root.join("data")) {
-        Ok((db, startup)) => (
-            Some(db),
-            startup.shortcut,
-            startup.preferences,
-            startup.position,
-        ),
-        Err(error) => {
-            eprintln!("UniKit database startup failed: {error}");
-            (
-                None,
-                DEFAULT_SHORTCUT.into(),
-                LauncherPreferences::default(),
-                None,
-            )
-        }
-    };
+    let (db, requested, preferences, initial_position, cards) =
+        match Database::start(&root.join("data")) {
+            Ok((db, startup)) => (
+                Some(db),
+                startup.shortcut,
+                startup.preferences,
+                startup.position,
+                startup.cards,
+            ),
+            Err(error) => {
+                eprintln!("UniKit database startup failed: {error}");
+                (
+                    None,
+                    DEFAULT_SHORTCUT.into(),
+                    LauncherPreferences::default(),
+                    None,
+                    Default::default(),
+                )
+            }
+        };
     let mut status = ShortcutStatus {
         requested,
         current: None,
@@ -57,10 +60,14 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         status.error = Some("保存的快捷键不受支持，请在设置中重新选择。".into());
     }
     let active_id = status.current.map_or(0, |shortcut| shortcut.id());
+    let handle = app.handle().clone();
+    let performance = crate::collectors::Sampler::start(cards, move || {
+        let _ = handle.emit_to("main", "performance:updated", ());
+    })?;
     app.manage(Host {
         db,
         registry: Registry::default(),
-        performance: Default::default(),
+        performance,
         shortcut: Mutex::new(status),
         shortcut_change: tokio::sync::Mutex::new(()),
         card_change: tokio::sync::Mutex::new(()),
@@ -281,7 +288,9 @@ pub(super) fn show(window: WebviewWindow) -> tauri::Result<()> {
 }
 
 pub fn show_main(app: &AppHandle) -> tauri::Result<()> {
-    show(window_handle(app, "main")?)
+    show(window_handle(app, "main")?)?;
+    app.state::<Host>().performance.set_window_visible(true);
+    Ok(())
 }
 
 pub fn show_launcher(app: &AppHandle) -> tauri::Result<()> {
@@ -289,6 +298,14 @@ pub fn show_launcher(app: &AppHandle) -> tauri::Result<()> {
 }
 
 pub fn window_event(window: &Window, event: &WindowEvent) {
+    if window.label() == "main"
+        && matches!(event, WindowEvent::Resized(_) | WindowEvent::Focused(true))
+        && let Some(host) = window.try_state::<Host>()
+    {
+        host.performance.set_window_visible(
+            window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(true),
+        );
+    }
     if let WindowEvent::Moved(position) = event
         && window.label() == "card"
         && window.is_visible().unwrap_or(false)
@@ -317,6 +334,9 @@ pub fn window_event(window: &Window, event: &WindowEvent) {
         && !host.exiting.load(Ordering::Acquire)
         && window.hide().is_ok()
     {
+        if window.label() == "main" {
+            host.performance.set_window_visible(false);
+        }
         api.prevent_close();
     }
 }

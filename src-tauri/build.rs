@@ -6,6 +6,7 @@ fn main() {
             "registry_snapshot",
             "computer_overview",
             "performance_sample",
+            "performance_control",
             "performance_analysis",
             "overview_cards_get",
             "overview_cards_save",

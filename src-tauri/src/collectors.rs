@@ -1,9 +1,12 @@
+mod sampler;
 mod windows;
+
+pub use sampler::Sampler;
 
 use crate::core::{
     ipc::{
         AdapterReading, Capacity, ComputerOverview, DriveInfo, MetricState, PerformancePoint,
-        PerformanceSample, ProcessorInfo, SampleOptions, TrafficRate,
+        PerformanceSample, ProcessorInfo, TrafficRate,
     },
     now_ms,
 };
@@ -20,6 +23,11 @@ fn max_gap(interval: u8) -> Duration {
     Duration::from_secs((u64::from(interval) * 2 + 5).max(15))
 }
 const MIN_SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
+
+struct SampleOptions {
+    interval_seconds: u8,
+    gpu: bool,
+}
 
 pub fn computer_overview() -> ComputerOverview {
     let mut system = System::new();
@@ -99,13 +107,13 @@ impl PerformanceMonitor {
         })
     }
 
-    pub fn sample(&mut self, options: SampleOptions) -> PerformanceSample {
+    fn sample(&mut self, options: SampleOptions) -> PerformanceSample {
         let instant = Instant::now();
         let sampled_at = now_ms();
         if let Some((last_instant, last)) = &self.last_sample {
             let elapsed = instant.duration_since(*last_instant);
             let wall_ms = sampled_at.saturating_sub(last.sampled_at);
-            let gap = max_gap(self.interval);
+            let gap = max_gap(self.interval.max(options.interval_seconds));
             if elapsed > gap || !(0..=gap.as_millis() as i64).contains(&wall_ms) {
                 *self = Self::default();
             } else if elapsed < MIN_SAMPLE_INTERVAL {
@@ -113,6 +121,7 @@ impl PerformanceMonitor {
             }
         }
 
+        let rate_interval = self.interval.max(options.interval_seconds);
         self.interval = options.interval_seconds;
         if self.cpu.is_none() {
             self.cpu = CpuCounters::open();
@@ -159,7 +168,7 @@ impl PerformanceMonitor {
             .disks
             .as_mut()
             .map_or((MetricState::Unavailable, None), DiskCounters::sample);
-        let (adapters, traffic) = self.network_sample();
+        let (adapters, traffic) = self.network_sample(rate_interval);
         self.history
             .retain(|(time, _)| instant.duration_since(*time) <= HISTORY_WINDOW);
         self.history.push_back((
@@ -191,7 +200,10 @@ impl PerformanceMonitor {
         sample
     }
 
-    fn network_sample(&mut self) -> (Option<Vec<AdapterReading>>, Option<TrafficRate>) {
+    fn network_sample(
+        &mut self,
+        rate_interval: u8,
+    ) -> (Option<Vec<AdapterReading>>, Option<TrafficRate>) {
         let Some(current) = network_counters() else {
             self.network.clear();
             self.network_time = None;
@@ -216,7 +228,7 @@ impl PerformanceMonitor {
                         (before.received, before.sent),
                         (sample.received, sample.sent),
                         seconds,
-                        self.interval,
+                        rate_interval,
                     )
                 });
             if included.contains(id) {

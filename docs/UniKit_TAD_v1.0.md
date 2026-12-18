@@ -148,7 +148,8 @@ type Event<T> = {
 | tool_appearance_get | 空请求 → 工具弹窗共享的 value、revision | main、tool-* |
 | tool_appearance_save | value、revision → 新快照；成功后向工具窗口发送 `tools:appearance` | main |
 | computer_overview | 空请求 → 设备名、系统版本、运行时长、处理器及本地盘容量、读取时间 | main |
-| performance_sample | intervalSeconds、gpu → 采样时间、CPU/内存/磁盘/网卡及可选 GPU 快照、最近 60 秒趋势；窗口隐藏或最小化时返回 null | main |
+| performance_sample | 空请求 → `{paused, sample}`。只读最近缓存，sample 含采样时间、CPU/内存/磁盘/网卡及可选 GPU 快照、最近 60 秒趋势；尚无采样时 sample 为 null | main |
+| performance_control | `foreground` / `background` 上报概览是否可见，`pause` / `resume` 控制本次会话的采样，`refresh` 请求尽快更新；不接受前端指定的采样参数 | main |
 | performance_analysis | 空请求 → 最近采样快照及本次连续监测最后 15 分钟的趋势；尚无采样时返回 null。只读内存，不触发采集 | main |
 | overview_cards_get / overview_cards_save | 空请求或 value、expectedRevision → value、defaults、revision；value 为有序 items 与 intervalSeconds | main |
 | command_execute | invocationId、capabilityId、args → result/jobId | main、launcher |
@@ -219,13 +220,15 @@ Registry 中每条能力都有稳定 ID、kind、owner、版本、参数 Schema�
 
 数据根为 Tauri appLocalDataDir（Windows LocalAppData 下按 identifier 派生），所有模块共用同一解析结果，禁止按显示名手拼路径或依赖工作目录。包含 `data/unikit.sqlite3`、`plugins/`（用户安装源）、`plugin-cache/`（校验后不可变快照）、`logs/`、`backups/`。快照目录由宿主管理，内容变化生成新 hash，不允许插件写入。
 
-概览实时采样默认 5 秒，允许 1、2、5、10、30 秒；Rust 校验周期，1 秒内复用最近快照。差分指标首帧预热，不输出假的 0。Rust 在内存中保留截至最后采样的 15 分钟数据，重建基线或退出时清空。常规轮询只返回最近 60 秒，支持悬停与键盘查看读数；采样失败时标注最后一次成功快照。P0 不写原始指标。P1 历史聚合按完整分钟写入，缺失值不参与平均，记录 sample_count 与 coverage。
+Rust 专用线程 `unikit-sampler` 在应用启动时读取已保存的卡片配置，保存成功后更新采样策略。概览默认每 1 秒采样，允许 1、2、5、10、30 秒；切换页面、窗口隐藏或最小化时改为 `max(5, 已选周期)` 秒，不依赖 WebView 定时器。暂停或隐藏全部实时卡片时线程休眠，退出时终止。手动刷新遵循最短 1 秒间隔。差分指标首帧预热，概览可见时首帧后约 1 秒再采一次，不输出假的 0。Rust 在内存中保留截至最后采样的 15 分钟数据，重建基线或退出时清空。常规快照只返回最近 60 秒，支持悬停与键盘查看读数；采样失败时标注最后一次成功快照。P0 不写原始指标。P1 历史聚合按完整分钟写入，缺失值不参与平均，记录 sample_count 与 coverage。
+
+概览卡片将最近 60 秒内的首尾有效读数对齐绘图区左右边缘，中间按实际时间间隔定位。同一卡片的折线和读数指示线共用横轴，缺失处断线，只有一个有效读数时只画点。「监测分析」的横轴仍固定为所选回看时长。
 
 「监测分析」打开或手动更新时调用 `performance_analysis`，固定快照时间，支持回看 1、5、15 分钟。仅显示已开启的实时卡片。最新值、样本算术平均值、峰值与有效点数分序列展示，空值不计入统计。排行取快照中有效的逻辑处理器利用率、网卡收发速率之和或显卡负载各自的前五项；本地卷排行按独立低频快照的空间占用率并标注时间。内存展示已用和可用空间。逻辑处理器计数器按 NUMA 节点和节点内序号定位，不能把处理器组编号当作节点编号。
 
 资源提醒仅在概览内显示，不发系统通知。可见卡片的 CPU、内存或 GPU 利用率 ≥90%、磁盘活动时间 ≥95% 连续至少 30 秒时提示；缺值、低于阈值或相邻采样间隔超过周期的 1.5 倍加 0.5 秒时中断判断。本地卷可用比例 ≤10% 时提示。暂停和采集失败时不以旧数据告警。
 
-需要低频快照的卡片通过 `computer_overview` 在进入页面、每 60 秒或手动刷新时读取设备、系统运行时长、处理器型号、核数与本地固定卷类型和容量。实时卡片按所选周期请求 `performance_sample`，暂停、离开概览或隐藏全部实时卡片后不再轮询；宿主也拒绝在隐藏或最小化的窗口实时采样。两个命令均在 Rust 阻塞任务中读取，无需安装驱动、提权、数据库或网络访问。
+需要低频快照的卡片通过 `computer_overview` 在进入页面、每 60 秒或手动刷新时读取设备、系统运行时长、处理器型号、核数与本地固定卷类型和容量。概览可见时，宿主仅向 main 发送无数据的 `performance:updated` 通知，界面通过 `performance_sample` 读取缓存，重新进入或恢复窗口时立即读取，丢失通知时定时补读。后台不推送采样更新。采集无需安装驱动、提权、数据库或网络访问。
 
 CPU 负载与频率、物理磁盘总吞吐与活动时间使用 Windows PDH；sysinfo 读取内存和容量，GetPerformanceInfo 补充系统缓存和提交量。网络按活动非环回接口 LUID 和单调时钟取差，优先合计硬件接口，没有硬件接口时仅选累计流量最大的一个，避免重复相加。计入接口变化或计数回退时合计暂不可用；采样间隔超过 `max(15, 周期 × 2 + 5)` 秒时重建基线。
 
@@ -233,7 +236,7 @@ CPU 负载与频率、物理磁盘总吞吐与活动时间使用 Windows PDH；s
 
 「卡片设置」提供六张内置卡片的显隐、拖动或键盘排序、三种尺寸、采样间隔和恢复默认，允许全部隐藏。SQLite `dashboard.cards` 以 revision 做 CAS，兼容旧版显隐。窄窗自适应不回写布局。各尺寸卡片的明细统一使用独立 Popover，不参与网格排版，限高滚动，支持 Esc 和点击外部收起。多布局和 Widget Registry 继续走后续 `dashboard_get/save` 设计。
 
-暂停采集停止定时器并向 UI 发送 paused 状态。无可见订阅时降低采样或停止；P1 历史记录开启时按其策略继续。所有卡片显示时间和 unavailable/stale 状态，GPU 不可用时显示原因。
+暂停状态由 Rust 维护，切换页面、最小化或隐藏到托盘都不会解除暂停。暂停期间仍可读取最后快照与分析；重新启动应用不继承暂停状态。所有卡片显示时间和 unavailable/stale 状态，GPU 不可用时显示原因。
 
 前台应用统计留在 P1：使用 windows crate 调用 GetForegroundWindow、GetWindowThreadProcessId 与 GetLastInputInfo，进程标识读取失败时标记未知；不采集窗口标题。锁屏、睡眠、空闲和时钟回拨必须拆段，持续时间按单调时钟计算。GetLastInputInfo 仅反映当前交互会话，不宣称全机所有用户统计。
 

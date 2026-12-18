@@ -108,6 +108,7 @@
 .overview-setting-row input:checked { background: var(--accent); }
 .overview-setting-row input:checked::before { transform: translateX(1.1rem); }
 .interval-setting { margin-top: .55rem; padding-inline: .2rem; font-size: .94rem; font-weight: 600; }
+.interval-setting + p { padding-inline: .2rem; font-size: .8125rem; color: var(--muted); }
 @media (max-width: 26rem) {
   .overview-setting-row { gap: .3rem; }
   .overview-setting-row .metric-icon { display: none; }

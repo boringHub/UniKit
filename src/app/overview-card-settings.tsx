@@ -100,11 +100,14 @@ function CardVisibilityForm({ settings, save, close, reload }: {
         })}
       </div>
       <span role="status" className="visually-hidden">{announcement}</span>
-      <label className="interval-setting">实时采样间隔
-        <select value={draft.intervalSeconds} onChange={(event) => setDraft({ ...draft, intervalSeconds: Number(event.target.value) })}>
+      <label className="interval-setting">概览采样间隔
+        <select aria-describedby="sampling-note" value={draft.intervalSeconds} onChange={(event) => setDraft({ ...draft, intervalSeconds: Number(event.target.value) })}>
           {[1, 2, 5, 10, 30].map((seconds) => <option key={seconds} value={seconds}>{seconds} 秒</option>)}
         </select>
       </label>
+      <p id="sampling-note">{draft.items.some((item) => item.visible && item.id !== 'device')
+        ? `切换页面或收起窗口后，每 ${Math.max(5, draft.intervalSeconds)} 秒采样一次。暂停时不采样。`
+        : '隐藏全部实时卡片后，前台和后台都不采样。'}</p>
     </fieldset>
     {error && <p className="notice" role="alert">{error}</p>}
     <footer className="overview-dialog-actions">

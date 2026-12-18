@@ -94,7 +94,9 @@ export type GpuReading = { name: string, load: number | null, dedicatedMib: numb
 
 export type MemoryDetails = { cachedMib: number, committedMib: number, commitLimitMib: number, };
 
-export type SampleOptions = { intervalSeconds: number, gpu: boolean, };
+export type PerformanceAction = "foreground" | "background" | "pause" | "resume" | "refresh";
+
+export type PerformanceSnapshot = { paused: boolean, sample: PerformanceSample | null, };
 
 export type PerformancePoint = { ageMs: number, cpuPercent: number | null, gpuPercent: number | null, memoryPercent: number | null, disk: DiskRate | null, traffic: TrafficRate | null, };
 

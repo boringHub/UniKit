@@ -10,7 +10,7 @@ export const cardMeta = {
 } satisfies Record<CardId, { title: string; icon: string }>;
 
 export const fallbackLayout: OverviewCards = {
-  intervalSeconds: 5,
+  intervalSeconds: 1,
   items: (Object.keys(cardMeta) as CardId[]).map((id) => ({
     id, size: id === 'gpu' || id === 'device' ? 'medium' : 'small', visible: true,
   })),

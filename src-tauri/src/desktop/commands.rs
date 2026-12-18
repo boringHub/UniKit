@@ -141,33 +141,28 @@ pub async fn computer_overview(
 }
 
 #[tauri::command]
-pub async fn performance_sample(
+pub fn performance_sample(
     window: WebviewWindow,
     body: TauriRequest<'_>,
     host: State<'_, Host>,
-) -> Result<Reply<Option<PerformanceSample>>, ()> {
-    let request: Request<SampleOptions> = match request(&window, MAIN, body, &host) {
-        Ok(request) => request,
-        Err(Reply::Failure(failure)) => return Ok(Reply::Failure(failure)),
-        Err(Reply::Success(_)) => unreachable!(),
-    };
-    if !valid_interval(request.payload.interval_seconds) {
-        return Ok(Reply::from_result(request.request_id, Err(invalid())));
-    }
-    let monitor = Arc::clone(&host.performance);
-    let unavailable = || IpcError::new(ErrorCode::Unavailable, "无法读取实时性能。", true);
-    let result = tauri::async_runtime::spawn_blocking(move || {
-        if !window.is_visible().map_err(|_| unavailable())?
-            || window.is_minimized().map_err(|_| unavailable())?
-        {
-            return Ok(None);
-        }
-        let mut monitor = monitor.lock().map_err(|_| unavailable())?;
-        Ok(Some(monitor.sample(request.payload)))
-    })
-    .await
-    .unwrap_or_else(|_| Err(unavailable()));
-    Ok(Reply::from_result(request.request_id, result))
+) -> Reply<PerformanceSnapshot> {
+    let request: Request<Empty> = validated!(window, MAIN, body, host);
+    let result = host
+        .performance
+        .snapshot()
+        .ok_or_else(|| IpcError::new(ErrorCode::Unavailable, "无法读取实时性能。", true));
+    Reply::from_result(request.request_id, result)
+}
+
+#[tauri::command]
+pub fn performance_control(
+    window: WebviewWindow,
+    body: TauriRequest<'_>,
+    host: State<'_, Host>,
+) -> Reply<()> {
+    let request: Request<PerformanceAction> = validated!(window, MAIN, body, host);
+    host.performance.control(request.payload);
+    Reply::from_result(request.request_id, Ok(()))
 }
 
 #[tauri::command]
@@ -181,7 +176,7 @@ pub async fn performance_analysis(
         Err(Reply::Failure(failure)) => return Ok(Reply::Failure(failure)),
         Err(Reply::Success(_)) => unreachable!(),
     };
-    let monitor = Arc::clone(&host.performance);
+    let monitor = Arc::clone(&host.performance.monitor);
     let result = tauri::async_runtime::spawn_blocking(move || {
         monitor.lock().ok().map(|monitor| monitor.analysis())
     })
@@ -228,6 +223,7 @@ pub async fn overview_cards_save(
         Some(db) => db
             .save_overview_cards(request.payload.value, request.payload.expected_revision)
             .await
+            .inspect(|settings| host.performance.set_cards(settings.value))
             .map_err(storage_error),
         None => Err(storage_unavailable()),
     };

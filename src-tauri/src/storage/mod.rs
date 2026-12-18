@@ -99,6 +99,7 @@ pub struct Startup {
     pub shortcut: String,
     pub preferences: LauncherPreferences,
     pub position: Option<CardPosition>,
+    pub cards: OverviewCards,
 }
 
 impl Database {
@@ -124,12 +125,16 @@ impl Database {
                         .map_or_else(|| DEFAULT_SHORTCUT.into(), |(value, _)| value);
                     let preferences = launcher::preferences(&db)?.0;
                     let position = read_setting(&db, "launcher.position")?.map(|(value, _)| value);
+                    let cards = overview_cards(&db)
+                        .map(|settings| settings.value)
+                        .unwrap_or_default();
                     Ok((
                         db,
                         Startup {
                             shortcut,
                             preferences,
                             position,
+                            cards,
                         },
                     ))
                 })();

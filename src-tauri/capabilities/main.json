@@ -16,6 +16,7 @@
     "allow-registry-snapshot",
     "allow-computer-overview",
     "allow-performance-sample",
+    "allow-performance-control",
     "allow-performance-analysis",
     "allow-overview-cards-get",
     "allow-overview-cards-save",

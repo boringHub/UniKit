@@ -1,5 +1,5 @@
-import { useState, useSyncExternalStore } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { host } from '../core/ipc/client';
 import { ContentSurface } from '../core/theme/theme';
 import type { Capacity, CardLayout, ComputerOverview as ComputerInfo, MetricState, OverviewCards, PerformanceSample } from '../shared/generated/ipc';
@@ -12,6 +12,7 @@ import { digits, formatBytes, formatRate, MetricChart, wallTime } from './metric
 import './overview.css';
 
 const cardSettingsKey = ['overview-cards'];
+const performanceKey = ['computer-performance'];
 
 function subscribeToVisibility(onChange: () => void) {
   document.addEventListener('visibilitychange', onChange);
@@ -155,7 +156,6 @@ export function ComputerOverview() {
   const queryClient = useQueryClient();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [analysisOpen, setAnalysisOpen] = useState(false);
-  const [suspended, setSuspended] = useState(false);
   const visible = useSyncExternalStore(subscribeToVisibility, isDocumentVisible);
   const settings = useQuery({ queryKey: cardSettingsKey, queryFn: host.overviewCards, staleTime: Infinity, retry: false });
   const layoutReady = !!settings.data || settings.isError;
@@ -165,19 +165,37 @@ export function ComputerOverview() {
   const metrics = items.map(({ id }) => id).filter((id) => id !== 'device');
   const showLive = metrics.length > 0;
   const showSnapshot = items.some(({ id }) => ['cpu', 'storage', 'device'].includes(id));
-  const options = { intervalSeconds: layout.intervalSeconds, gpu: items.some(({ id }) => id === 'gpu') };
+  const watching = layoutReady && visible && showLive;
   const overview = useQuery({
     queryKey: ['computer-overview'], queryFn: host.computerOverview,
     enabled: layoutReady && visible && showSnapshot, refetchInterval: 60_000, staleTime: 60_000, retry: false,
   });
   const performance = useQuery({
-    queryKey: ['computer-performance', options], queryFn: () => host.performanceSample(options), gcTime: 0,
-    enabled: layoutReady && visible && showLive && !suspended, refetchInterval: layout.intervalSeconds * 1000, retry: false,
+    queryKey: performanceKey, queryFn: host.performanceSample, enabled: watching, gcTime: 0,
+    // Updated by the sampler event; retry a missed notification without driving the counters.
+    refetchInterval: ({ state }) => state.data?.paused ? false : state.data?.sample ? layout.intervalSeconds * 2000 : 1000,
   });
+  const control = useMutation({
+    mutationFn: host.performanceControl,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: performanceKey }),
+  });
+  useEffect(() => {
+    if (!watching) return;
+    const refresh = () => { void queryClient.invalidateQueries({ queryKey: performanceKey }); };
+    const listener = host.onPerformance(refresh);
+    void listener.then(refresh).catch(() => undefined);
+    void host.performanceControl('foreground').catch(() => undefined);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      void host.performanceControl('background').catch(() => undefined);
+      void listener.then((stop) => stop()).catch(() => undefined);
+    };
+  }, [watching, queryClient]);
   const computer = overview.data;
-  const live = performance.data;
-  const paused = suspended || !visible || live === null;
-  const refreshing = (showSnapshot && overview.isFetching) || (showLive && performance.isFetching);
+  const live = performance.data?.sample;
+  const paused = performance.data?.paused ?? false;
+  const refreshing = (showSnapshot && overview.isFetching) || (showLive && control.isPending);
   const alerts = paused || !live || performance.isError ? [] : warnings(
     metrics, live.history, layout.intervalSeconds, overview.isError ? [] : computer?.drives ?? [],
   );
@@ -198,10 +216,11 @@ export function ComputerOverview() {
       </div>
       <div className="overview-action-buttons">
         {layoutReady && showLive && <button type="button" aria-haspopup="dialog" disabled={!live} onClick={() => setAnalysisOpen(true)}>监测分析</button>}
-        {layoutReady && showLive && <button type="button" onClick={() => setSuspended(!suspended)}>{suspended ? '继续监测' : '暂停'}</button>}
-        {layoutReady && count > 0 && <button type="button" disabled={refreshing || (showLive && suspended)} onClick={() => {
+        {layoutReady && showLive && <button type="button" disabled={control.isPending || !performance.data}
+          onClick={() => control.mutate(paused ? 'resume' : 'pause')}>{paused ? '继续监测' : '暂停'}</button>}
+        {layoutReady && count > 0 && <button type="button" disabled={refreshing || (showLive && paused)} onClick={() => {
           if (showSnapshot) void overview.refetch();
-          if (showLive) void performance.refetch();
+          if (showLive) control.mutate('refresh');
         }}>刷新</button>}
         <button type="button" className="customize" aria-haspopup="dialog" onClick={() => setSettingsOpen(true)}>
           <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M2 6h3m5 0h8M2 14h8m5 0h3"/><circle cx="7.5" cy="6" r="2.5"/><circle cx="12.5" cy="14" r="2.5"/></svg>
@@ -210,6 +229,7 @@ export function ComputerOverview() {
       </div>
     </div>
     {settings.isError && <p className="notice" role="alert">无法加载布局，暂用默认卡片。可在卡片设置中重试。</p>}
+    {showLive && control.isError && <p className="notice" role="alert">{control.error.message}</p>}
     {alerts.length > 0 && <div role="status" className="overview-alerts"><strong>资源提醒</strong>
       <span>{alerts.join('；')}</span>
     </div>}
